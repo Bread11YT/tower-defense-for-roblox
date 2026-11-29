@@ -2,18 +2,22 @@
 -- Куда положить: StarterPlayer -> StarterPlayerScripts
 -- Название скрипта: HUD
 -- (ЗАМЕНИТЕ старый код целиком)
+-- Версия с хабом: панель только на арене, кнопка "В хаб", экран перехода
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local Theme = require(ReplicatedStorage:WaitForChild("Theme"))
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
+local returnRemote = ReplicatedStorage:WaitForChild("HubRemotes"):WaitForChild("ReturnToHub")
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "HUD"
 gui.ResetOnSpawn = false
+gui.DisplayOrder = 1 -- экран загрузки должен быть поверх магазина башен
 gui.Parent = playerGui
 
 -- Панель со статистикой (левый верхний угол)
@@ -83,13 +87,91 @@ subBanner.Visible = false
 subBanner.Parent = gui
 subBanner.Position = UDim2.new(0.5, 0, 0.35, 70)
 
--- Обновление интерфейса из атрибутов Workspace
+-- Кнопка выхода в хаб (под панелью статистики)
+local hubButton = Instance.new("TextButton")
+hubButton.Size = UDim2.fromOffset(230, 36)
+hubButton.Position = UDim2.fromOffset(16, 146)
+hubButton.BackgroundColor3 = Color3.fromRGB(110, 10, 70)
+hubButton.Font = Theme.Font
+hubButton.TextSize = 18
+hubButton.TextColor3 = Color3.new(1, 1, 1)
+hubButton.Text = "<< В ХАБ"
+hubButton.Parent = gui
+Theme.neonStroke(hubButton, Theme.Magenta, 1)
+
+hubButton.Activated:Connect(function()
+	returnRemote:FireServer()
+end)
+
+-- Плашка в хабе (вверху по центру)
+local hubCard = Instance.new("TextLabel")
+hubCard.AnchorPoint = Vector2.new(0.5, 0)
+hubCard.Position = UDim2.new(0.5, 0, 0, 16)
+hubCard.Size = UDim2.fromOffset(340, 44)
+hubCard.BackgroundColor3 = Theme.Panel
+hubCard.BackgroundTransparency = 0.15
+hubCard.BorderSizePixel = 0
+hubCard.Font = Theme.Font
+hubCard.TextSize = 20
+hubCard.TextColor3 = Theme.Cyan
+hubCard.Text = "ХАБ  //  войдите в портал"
+hubCard.Parent = gui
+Theme.neonStroke(hubCard, Theme.Cyan)
+
+-- Короткая "загрузка" на весь экран при перемещении
+local fade = Instance.new("TextLabel")
+fade.Size = UDim2.new(1, 0, 1, 200)
+fade.Position = UDim2.fromOffset(0, -100) -- закрываем и верхнюю панель Roblox
+fade.BackgroundColor3 = Theme.Panel
+fade.BorderSizePixel = 0
+fade.Font = Theme.Font
+fade.TextSize = 36
+fade.TextColor3 = Theme.Cyan
+fade.TextStrokeColor3 = Theme.Magenta
+fade.TextStrokeTransparency = 0.3
+fade.ZIndex = 10
+fade.Visible = false
+fade.Parent = gui
+
+local fadeId = 0
+local function showTransition()
+	fadeId += 1
+	local id = fadeId
+	fade.Text = player:GetAttribute("InArena") and "ПОДКЛЮЧЕНИЕ К АРЕНЕ..." or "ВОЗВРАЩЕНИЕ В ХАБ..."
+	fade.BackgroundTransparency = 0
+	fade.TextTransparency = 0
+	fade.TextStrokeTransparency = 0.3
+	fade.Visible = true
+
+	task.delay(0.6, function()
+		if fadeId ~= id then
+			return
+		end
+		local tween = TweenService:Create(fade, TweenInfo.new(0.5), {
+			BackgroundTransparency = 1,
+			TextTransparency = 1,
+			TextStrokeTransparency = 1,
+		})
+		tween:Play()
+		tween.Completed:Wait()
+		if fadeId == id then
+			fade.Visible = false
+		end
+	end)
+end
+
+-- Обновление интерфейса из атрибутов игрока и Workspace
 local function refresh()
+	local inArena = player:GetAttribute("InArena") == true
+	panel.Visible = inArena
+	hubButton.Visible = inArena
+	hubCard.Visible = not inArena
+
 	livesLabel.Text = "Жизни: " .. (workspace:GetAttribute("Lives") or 0)
 	moneyLabel.Text = "Деньги: $" .. (workspace:GetAttribute("Money") or 0)
 	waveLabel.Text = string.format("Волна: %d / %d", workspace:GetAttribute("Wave") or 0, #Config.Waves)
 
-	local state = workspace:GetAttribute("GameState")
+	local state = inArena and workspace:GetAttribute("GameState")
 	if state == "Victory" then
 		banner.Text = "ПОБЕДА!"
 		banner.TextColor3 = Theme.Cyan
@@ -104,7 +186,7 @@ local function refresh()
 
 	local restartIn = workspace:GetAttribute("RestartIn")
 	if state and restartIn then
-		subBanner.Text = "Новая игра через " .. restartIn
+		subBanner.Text = "Возвращение в хаб через " .. restartIn
 		subBanner.Visible = true
 	else
 		subBanner.Visible = false
@@ -114,5 +196,15 @@ end
 for _, name in ipairs({ "Lives", "Money", "Wave", "GameState", "RestartIn" }) do
 	workspace:GetAttributeChangedSignal(name):Connect(refresh)
 end
+
+local wasInArena = player:GetAttribute("InArena") == true
+player:GetAttributeChangedSignal("InArena"):Connect(function()
+	refresh()
+	local inArena = player:GetAttribute("InArena") == true
+	if inArena ~= wasInArena then
+		wasInArena = inArena
+		showTransition()
+	end
+end)
 
 refresh()

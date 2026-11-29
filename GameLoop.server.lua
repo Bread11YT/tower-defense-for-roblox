@@ -2,6 +2,7 @@
 -- Куда положить: ServerScriptService
 -- Название скрипта: GameLoop
 -- (ЗАМЕНИТЕ старый код целиком)
+-- Версия с хабом: матч начинается, когда кто-то входит в портал
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -49,13 +50,40 @@ EnemyService.EnemyReachedEnd:Connect(function(damage)
 	end
 end)
 
+-- Есть ли хоть один игрок на арене (атрибут InArena ставит скрипт Hub)
+local function anyoneInArena()
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player:GetAttribute("InArena") then
+			return true
+		end
+	end
+	return false
+end
+
+-- Матч нужно остановить: база разрушена или все ушли с арены
+local function matchStopped()
+	return gameOver or not anyoneInArena()
+end
+
+-- Пауза, которая прерывается вместе с матчем. Возвращает true, если можно продолжать
+local function pause(seconds)
+	local deadline = os.clock() + seconds
+	while os.clock() < deadline do
+		if matchStopped() then
+			return false
+		end
+		task.wait(0.25)
+	end
+	return not matchStopped()
+end
+
 -- Спавн одной волны
 local function runWave(waveIndex)
 	local healthMultiplier = 1 + Config.HealthPerWave * (waveIndex - 1)
 
 	for _, group in ipairs(Config.Waves[waveIndex]) do
 		for _ = 1, group.Count do
-			if gameOver then
+			if matchStopped() then
 				return
 			end
 			EnemyService.spawn(group.Type, healthMultiplier)
@@ -66,50 +94,56 @@ end
 
 -- Одна полная игра от первой волны до победы или поражения
 local function playGame()
-	task.wait(Config.FirstWaveDelay) -- время поставить первые башни
+	if not pause(Config.FirstWaveDelay) then -- время поставить первые башни
+		return
+	end
 
 	for waveIndex = 1, #Config.Waves do
-		if gameOver then
-			break
-		end
-
 		workspace:SetAttribute("Wave", waveIndex)
 		runWave(waveIndex)
 
 		-- Ждём, пока все враги будут убиты или дойдут до базы
-		while #EnemyService.Enemies > 0 and not gameOver do
+		while #EnemyService.Enemies > 0 and not matchStopped() do
 			task.wait(0.5)
 		end
 
-		if gameOver then
-			break
+		if matchStopped() then
+			return
 		end
 
 		-- Бонус за пройденную волну
 		local bonus = Config.WaveBonusBase + Config.WaveBonusPerWave * waveIndex
 		workspace:SetAttribute("Money", getMoney() + bonus)
 
-		if waveIndex < #Config.Waves then
-			task.wait(Config.TimeBetweenWaves)
+		if waveIndex < #Config.Waves and not pause(Config.TimeBetweenWaves) then
+			return
 		end
 	end
-
-	workspace:SetAttribute("GameState", gameOver and "Defeat" or "Victory")
-end
-
--- Ждём первого игрока
-if #Players:GetPlayers() == 0 then
-	Players.PlayerAdded:Wait()
 end
 
 -- Бесконечный цикл игр
 while true do
 	resetGame()
+
+	-- Ждём, пока кто-нибудь войдёт в портал
+	while not anyoneInArena() do
+		task.wait(0.25)
+	end
+
 	playGame()
 
-	-- Обратный отсчёт до новой игры
-	for secondsLeft = Config.RestartDelay, 1, -1 do
-		workspace:SetAttribute("RestartIn", secondsLeft)
-		task.wait(1)
+	-- Если все ушли в хаб, матч просто сбрасывается без экрана победы или поражения
+	if anyoneInArena() then
+		workspace:SetAttribute("GameState", gameOver and "Defeat" or "Victory")
+
+		-- Обратный отсчёт до возвращения в хаб
+		for secondsLeft = Config.RestartDelay, 1, -1 do
+			workspace:SetAttribute("RestartIn", secondsLeft)
+			task.wait(1)
+		end
+
+		for _, player in ipairs(Players:GetPlayers()) do
+			player:SetAttribute("InArena", false)
+		end
 	end
 end

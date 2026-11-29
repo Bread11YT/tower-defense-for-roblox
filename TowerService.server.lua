@@ -456,7 +456,7 @@ end
 -- Запросы от игроков. Сервер перепроверяет всё сам: клиенту доверять нельзя.
 
 placeRemote.OnServerEvent:Connect(function(player, pad, typeName)
-	if workspace:GetAttribute("GameState") then
+	if workspace:GetAttribute("GameState") or not player:GetAttribute("InArena") then
 		return
 	end
 	if not isValidPad(pad) or typeof(typeName) ~= "string" then
@@ -478,7 +478,7 @@ placeRemote.OnServerEvent:Connect(function(player, pad, typeName)
 end)
 
 upgradeRemote.OnServerEvent:Connect(function(player, pad)
-	if workspace:GetAttribute("GameState") then
+	if workspace:GetAttribute("GameState") or not player:GetAttribute("InArena") then
 		return
 	end
 	if not isValidPad(pad) then
@@ -509,7 +509,7 @@ upgradeRemote.OnServerEvent:Connect(function(player, pad)
 end)
 
 sellRemote.OnServerEvent:Connect(function(player, pad)
-	if workspace:GetAttribute("GameState") then
+	if workspace:GetAttribute("GameState") or not player:GetAttribute("InArena") then
 		return
 	end
 	if not isValidPad(pad) then

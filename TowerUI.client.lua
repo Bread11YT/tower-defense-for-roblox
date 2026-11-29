@@ -255,8 +255,9 @@ sellButton.Activated:Connect(function()
 	end
 end)
 
--- Следим за изменениями данных башен на площадках
-for _, pad in ipairs(padsFolder:GetChildren()) do
+-- Следим за изменениями данных башен на площадках.
+-- Пока игрок в хабе, площадки могут быть не подгружены, поэтому ловим и новые
+local function watchPad(pad)
 	for _, attribute in ipairs({ "TowerType", "TowerLevel", "Invested" }) do
 		pad:GetAttributeChangedSignal(attribute):Connect(function()
 			if pad == selectedPad then
@@ -264,6 +265,11 @@ for _, pad in ipairs(padsFolder:GetChildren()) do
 			end
 		end)
 	end
+end
+
+padsFolder.ChildAdded:Connect(watchPad)
+for _, pad in ipairs(padsFolder:GetChildren()) do
+	watchPad(pad)
 end
 
 workspace:GetAttributeChangedSignal("Money"):Connect(function()
@@ -340,8 +346,8 @@ local HOTKEYS = {
 }
 
 UserInputService.InputBegan:Connect(function(input, processed)
-	if processed then
-		return -- клик по кнопке интерфейса или ввод в чат
+	if processed or not player:GetAttribute("InArena") then
+		return -- клик по кнопке интерфейса, ввод в чат или игрок в хабе
 	end
 
 	local inputType = input.UserInputType
@@ -365,4 +371,16 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	end
 end)
 
+-- В хабе магазин башен спрятан
+local function refreshVisibility()
+	gui.Enabled = player:GetAttribute("InArena") == true
+	if not gui.Enabled then
+		toast.Visible = false
+		selectPad(nil)
+	end
+end
+
+player:GetAttributeChangedSignal("InArena"):Connect(refreshVisibility)
+
 refreshShop()
+refreshVisibility()
