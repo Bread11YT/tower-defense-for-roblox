@@ -1,13 +1,14 @@
 -- ModuleScript
 -- Куда положить: ServerScriptService
 -- Название скрипта: EnemyService
+-- (ЗАМЕНИТЕ старый код целиком)
 
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 
 local EnemyService = {}
-EnemyService.Enemies = {} -- список живых врагов (пригодится башням)
+EnemyService.Enemies = {} -- список живых врагов (используют башни)
 
 -- События для игрового цикла
 local reachedEndEvent = Instance.new("BindableEvent")
@@ -76,7 +77,7 @@ local function destroyEnemy(enemy)
 	enemy.Part:Destroy()
 end
 
--- Нанести урон врагу (башни будут вызывать эту функцию)
+-- Нанести урон врагу (вызывают башни)
 function EnemyService.damage(enemy, amount)
 	if not enemy.Alive then
 		return
@@ -106,23 +107,15 @@ function EnemyService.spawn(typeName)
 		Health = stats.Health,
 		MaxHealth = stats.Health,
 		Target = 2, -- индекс вейпоинта, к которому идём
+		Progress = 0, -- сколько всего пройдено (башни целятся в самого дальнего)
 		Alive = true,
 	}
 	table.insert(EnemyService.Enemies, enemy)
 
-	-- ВРЕМЕННО для теста: клик по врагу наносит 50 урона.
-	-- Удалим, когда появятся башни.
-	local click = Instance.new("ClickDetector")
-	click.MaxActivationDistance = 500
-	click.Parent = part
-	click.MouseClick:Connect(function()
-		EnemyService.damage(enemy, 50)
-	end)
-
 	return enemy
 end
 
--- Один общий цикл движения для всех врагов (эффективнее, чем скрипт на каждого)
+-- Один общий цикл движения для всех врагов
 RunService.Heartbeat:Connect(function(dt)
 	for i = #EnemyService.Enemies, 1, -1 do
 		local enemy = EnemyService.Enemies[i]
@@ -135,6 +128,7 @@ RunService.Heartbeat:Connect(function(dt)
 		if step >= distance then
 			-- дошли до вейпоинта
 			part.Position = targetPos
+			enemy.Progress += distance
 			enemy.Target += 1
 			if enemy.Target > #waypoints then
 				reachedEndEvent:Fire(enemy.Stats.Damage)
@@ -142,6 +136,7 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 		else
 			part.Position += offset.Unit * step
+			enemy.Progress += step
 		end
 	end
 end)
