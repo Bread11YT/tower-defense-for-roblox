@@ -2,7 +2,7 @@
 -- Куда положить: StarterPlayer -> StarterPlayerScripts
 -- Название скрипта: HUD
 -- (ЗАМЕНИТЕ старый код целиком)
--- Версия с хабом: панель только на арене, кнопка "В хаб", экран перехода
+-- Версия с хабом, выбором сложности и режима
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,7 +12,9 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local Theme = require(ReplicatedStorage:WaitForChild("Theme"))
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-local returnRemote = ReplicatedStorage:WaitForChild("HubRemotes"):WaitForChild("ReturnToHub")
+local hubRemotes = ReplicatedStorage:WaitForChild("HubRemotes")
+local returnRemote = hubRemotes:WaitForChild("ReturnToHub")
+local settingsRemote = hubRemotes:WaitForChild("SetSettings")
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "HUD"
@@ -22,7 +24,7 @@ gui.Parent = playerGui
 
 -- Панель со статистикой (левый верхний угол)
 local panel = Instance.new("Frame")
-panel.Size = UDim2.fromOffset(230, 120)
+panel.Size = UDim2.fromOffset(230, 148)
 panel.Position = UDim2.fromOffset(16, 16)
 panel.BackgroundColor3 = Theme.Panel
 panel.BackgroundTransparency = 0.15
@@ -59,6 +61,9 @@ end
 local livesLabel = makeLabel(Theme.Magenta)
 local moneyLabel = makeLabel(Theme.Yellow)
 local waveLabel = makeLabel(Theme.Cyan)
+local matchLabel = makeLabel(Color3.new(1, 1, 1)) -- сложность и режим
+matchLabel.Size = UDim2.new(1, 0, 0, 22)
+matchLabel.TextSize = 16
 
 -- Большая надпись по центру (победа / поражение)
 local banner = Instance.new("TextLabel")
@@ -90,7 +95,7 @@ subBanner.Position = UDim2.new(0.5, 0, 0.35, 70)
 -- Кнопка выхода в хаб (под панелью статистики)
 local hubButton = Instance.new("TextButton")
 hubButton.Size = UDim2.fromOffset(230, 36)
-hubButton.Position = UDim2.fromOffset(16, 146)
+hubButton.Position = UDim2.fromOffset(16, 174)
 hubButton.BackgroundColor3 = Color3.fromRGB(110, 10, 70)
 hubButton.Font = Theme.Font
 hubButton.TextSize = 18
@@ -117,6 +122,106 @@ hubCard.TextColor3 = Theme.Cyan
 hubCard.Text = "ХАБ  //  войдите в портал"
 hubCard.Parent = gui
 Theme.neonStroke(hubCard, Theme.Cyan)
+
+----------------------------------------------------------------------
+-- Меню матча в хабе: сложность и режим (внизу по центру)
+----------------------------------------------------------------------
+
+local menu = Instance.new("Frame")
+menu.AnchorPoint = Vector2.new(0.5, 1)
+menu.Position = UDim2.new(0.5, 0, 1, -16)
+menu.Size = UDim2.fromOffset(560, 178)
+menu.BackgroundColor3 = Theme.Panel
+menu.BackgroundTransparency = 0.1
+menu.BorderSizePixel = 0
+menu.Parent = gui
+Theme.neonStroke(menu, Theme.Purple)
+
+-- на узких экранах меню уменьшается
+local menuScale = Instance.new("UIScale")
+menuScale.Parent = menu
+local camera = workspace.CurrentCamera
+local function fitMenu()
+	menuScale.Scale = math.min(1, (camera.ViewportSize.X - 24) / 560)
+end
+camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitMenu)
+fitMenu()
+
+local function makeMenuText(y, height, textSize, color)
+	local label = Instance.new("TextLabel")
+	label.Position = UDim2.fromOffset(12, y)
+	label.Size = UDim2.new(1, -24, 0, height)
+	label.BackgroundTransparency = 1
+	label.Font = Theme.Font
+	label.TextSize = textSize
+	label.TextColor3 = color
+	label.Parent = menu
+	return label
+end
+
+local menuTitle = makeMenuText(6, 22, 18, Theme.Cyan)
+menuTitle.Text = "НАСТРОЙКИ МАТЧА"
+
+local choices = {} -- все кнопки меню
+
+-- Ряд кнопок: kind - "Difficulty" или "Mode"
+local function makeRow(kind, order, options, y)
+	local width = (560 - 24 - 8 * (#order - 1)) / #order
+	for index, key in ipairs(order) do
+		local option = options[key]
+
+		local button = Instance.new("TextButton")
+		button.Position = UDim2.fromOffset(12 + (index - 1) * (width + 8), y)
+		button.Size = UDim2.fromOffset(width, 40)
+		button.BackgroundColor3 = option.Color:Lerp(Color3.new(0, 0, 0), 0.8)
+		button.Font = Theme.Font
+		button.TextSize = 17
+		button.TextColor3 = option.Color
+		button.Text = option.Name
+		button.Parent = menu
+
+		local stroke = Theme.neonStroke(button, option.Color, 3) -- видна у выбранной кнопки
+
+		button.Activated:Connect(function()
+			settingsRemote:FireServer(kind, key)
+		end)
+		table.insert(choices, { Kind = kind, Key = key, Button = button, Stroke = stroke })
+	end
+end
+
+makeRow("Difficulty", Config.DifficultyOrder, Config.Difficulties, 34)
+makeRow("Mode", Config.ModeOrder, Config.Modes, 82)
+local menuInfo = makeMenuText(128, 44, 15, Color3.fromRGB(200, 200, 220))
+
+local function currentSettings()
+	return workspace:GetAttribute("Difficulty") or Config.DefaultDifficulty,
+		workspace:GetAttribute("Mode") or Config.DefaultMode
+end
+
+local function refreshMenu()
+	local difficultyName, modeName = currentSettings()
+	local locked = workspace:GetAttribute("SettingsLocked") == true
+
+	for _, choice in ipairs(choices) do
+		local selected = choice.Key == (choice.Kind == "Difficulty" and difficultyName or modeName)
+		choice.Stroke.Enabled = selected
+		choice.Button.TextTransparency = (locked and not selected) and 0.6 or 0
+	end
+
+	if locked then
+		menuInfo.Text = "Идёт бой: настройки заблокированы.\nШагните в портал, чтобы присоединиться"
+	else
+		local d = Config.Difficulties[difficultyName]
+		local goal = modeName == "Endless" and "Волны не кончаются" or ("Пройдите волн: " .. #Config.Waves)
+		menuInfo.Text = string.format(
+			"Деньги: $%d   Жизни: %d   Здоровье врагов: %d%%\n%s",
+			d.StartMoney,
+			d.StartLives,
+			math.floor(d.Health * 100 + 0.5),
+			goal
+		)
+	end
+end
 
 -- Короткая "загрузка" на весь экран при перемещении
 local fade = Instance.new("TextLabel")
@@ -166,10 +271,18 @@ local function refresh()
 	panel.Visible = inArena
 	hubButton.Visible = inArena
 	hubCard.Visible = not inArena
+	menu.Visible = not inArena
+	refreshMenu()
+
+	local difficultyName, modeName = currentSettings()
+	local endless = modeName == "Endless"
+	local wave = workspace:GetAttribute("Wave") or 0
+	matchLabel.Text = Config.Difficulties[difficultyName].Name .. "  //  " .. Config.Modes[modeName].Name
+	matchLabel.TextColor3 = Config.Difficulties[difficultyName].Color
 
 	livesLabel.Text = "Жизни: " .. (workspace:GetAttribute("Lives") or 0)
 	moneyLabel.Text = "Деньги: $" .. (workspace:GetAttribute("Money") or 0)
-	waveLabel.Text = string.format("Волна: %d / %d", workspace:GetAttribute("Wave") or 0, #Config.Waves)
+	waveLabel.Text = endless and ("Волна: " .. wave) or string.format("Волна: %d / %d", wave, #Config.Waves)
 
 	local state = inArena and workspace:GetAttribute("GameState")
 	if state == "Victory" then
@@ -187,13 +300,16 @@ local function refresh()
 	local restartIn = workspace:GetAttribute("RestartIn")
 	if state and restartIn then
 		subBanner.Text = "Возвращение в хаб через " .. restartIn
+		if endless then
+			subBanner.Text = "Вы дошли до волны " .. wave .. ". В хаб через " .. restartIn
+		end
 		subBanner.Visible = true
 	else
 		subBanner.Visible = false
 	end
 end
 
-for _, name in ipairs({ "Lives", "Money", "Wave", "GameState", "RestartIn" }) do
+for _, name in ipairs({ "Lives", "Money", "Wave", "GameState", "RestartIn", "Difficulty", "Mode", "SettingsLocked" }) do
 	workspace:GetAttributeChangedSignal(name):Connect(refresh)
 end
 

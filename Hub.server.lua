@@ -60,6 +60,14 @@ remotes.Name = "HubRemotes"
 local returnRemote = Instance.new("RemoteEvent")
 returnRemote.Name = "ReturnToHub"
 returnRemote.Parent = remotes
+
+local settingsRemote = Instance.new("RemoteEvent")
+settingsRemote.Name = "SetSettings"
+settingsRemote.Parent = remotes
+
+workspace:SetAttribute("Difficulty", Config.DefaultDifficulty)
+workspace:SetAttribute("Mode", Config.DefaultMode)
+workspace:SetAttribute("SettingsLocked", false)
 remotes.Parent = ReplicatedStorage
 
 ----------------------------------------------------------------------
@@ -635,6 +643,29 @@ returnRemote.OnServerEvent:Connect(function(player)
 	player:SetAttribute("InArena", false)
 end)
 
+local function countFighters()
+	local fighters = 0
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player:GetAttribute("InArena") then
+			fighters += 1
+		end
+	end
+	return fighters
+end
+
+-- Выбор сложности и режима. Менять можно, только пока арена свободна
+settingsRemote.OnServerEvent:Connect(function(_, kind, value)
+	if countFighters() > 0 or workspace:GetAttribute("GameState") then
+		return
+	end
+	if typeof(value) ~= "string" then
+		return
+	end
+	if (kind == "Difficulty" and Config.Difficulties[value]) or (kind == "Mode" and Config.Modes[value]) then
+		workspace:SetAttribute(kind, value)
+	end
+end)
+
 -- Вход в портал
 local trigger = newPart(hub, BLOCK, Vector3.new(13, 14, 3), CFrame.new(at(0, 7, -42)), WHITE)
 trigger.Name = "PortalTrigger"
@@ -661,25 +692,23 @@ end)
 ----------------------------------------------------------------------
 
 while true do
-	local fighters = 0
-	for _, player in ipairs(Players:GetPlayers()) do
-		if player:GetAttribute("InArena") then
-			fighters += 1
-		end
+	local fighters = countFighters()
+	local closed = workspace:GetAttribute("GameState") ~= nil
+	workspace:SetAttribute("SettingsLocked", closed or fighters > 0)
+
+	local difficulty = Config.Difficulties[workspace:GetAttribute("Difficulty")].Name
+	local modeName = workspace:GetAttribute("Mode")
+	local wave = tostring(workspace:GetAttribute("Wave") or 0)
+	if modeName ~= "Endless" then
+		wave ..= " / " .. #Config.Waves
 	end
 
-	local closed = workspace:GetAttribute("GameState") ~= nil
 	if closed then
 		statusLabel.Text = "МАТЧ ЗАВЕРШАЕТСЯ — ПОДОЖДИТЕ"
 	elseif fighters == 0 then
-		statusLabel.Text = "Арена свободна — шагните в портал"
+		statusLabel.Text = string.format("Свободно  |  %s  |  %s", difficulty, Config.Modes[modeName].Name)
 	else
-		statusLabel.Text = string.format(
-			"Идёт бой  |  Волна %d / %d  |  Бойцов: %d",
-			workspace:GetAttribute("Wave") or 0,
-			#Config.Waves,
-			fighters
-		)
+		statusLabel.Text = string.format("Бой  |  %s  |  Волна %s  |  Бойцов: %d", difficulty, wave, fighters)
 	end
 
 	for _, part in ipairs(portalNeon) do

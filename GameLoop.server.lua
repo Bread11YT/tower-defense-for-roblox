@@ -2,7 +2,7 @@
 -- Куда положить: ServerScriptService
 -- Название скрипта: GameLoop
 -- (ЗАМЕНИТЕ старый код целиком)
--- Версия с хабом: матч начинается, когда кто-то входит в портал
+-- Версия с хабом, уровнями сложности и бесконечным режимом
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,7 +11,11 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local EnemyService = require(ServerScriptService:WaitForChild("EnemyService"))
 
-local lives = Config.StartLives
+-- Настройки текущего матча (выбираются в хабе)
+local difficultyName = Config.DefaultDifficulty
+local endless = false
+
+local lives = 0
 local gameOver = false
 local round = 0
 
@@ -22,12 +26,17 @@ end
 -- Начало новой игры: сбрасываем всё в исходное состояние
 local function resetGame()
 	round += 1
-	lives = Config.StartLives
+
+	difficultyName = workspace:GetAttribute("Difficulty") or Config.DefaultDifficulty
+	endless = (workspace:GetAttribute("Mode") or Config.DefaultMode) == "Endless"
+	local difficulty = Config.Difficulties[difficultyName]
+
+	lives = difficulty.StartLives
 	gameOver = false
 
 	EnemyService.clearAll()
 
-	workspace:SetAttribute("Money", Config.StartMoney)
+	workspace:SetAttribute("Money", difficulty.StartMoney)
 	workspace:SetAttribute("Lives", lives)
 	workspace:SetAttribute("Wave", 0)
 	workspace:SetAttribute("GameState", nil)
@@ -38,7 +47,8 @@ end
 
 -- Враг убит: начисляем деньги
 EnemyService.EnemyKilled:Connect(function(reward)
-	workspace:SetAttribute("Money", getMoney() + reward)
+	local multiplier = Config.Difficulties[difficultyName].Reward
+	workspace:SetAttribute("Money", getMoney() + math.floor(reward * multiplier + 0.5))
 end)
 
 -- Враг дошёл до базы: отнимаем жизни
@@ -79,14 +89,15 @@ end
 
 -- Спавн одной волны
 local function runWave(waveIndex)
-	local healthMultiplier = 1 + Config.HealthPerWave * (waveIndex - 1)
+	local healthMultiplier = Config.getHealthMultiplier(waveIndex, difficultyName)
+	local speedMultiplier = Config.Difficulties[difficultyName].Speed
 
-	for _, group in ipairs(Config.Waves[waveIndex]) do
+	for _, group in ipairs(Config.getWave(waveIndex)) do
 		for _ = 1, group.Count do
 			if matchStopped() then
 				return
 			end
-			EnemyService.spawn(group.Type, healthMultiplier)
+			EnemyService.spawn(group.Type, healthMultiplier, speedMultiplier)
 			task.wait(group.Interval)
 		end
 	end
@@ -98,7 +109,10 @@ local function playGame()
 		return
 	end
 
-	for waveIndex = 1, #Config.Waves do
+	local waveIndex = 0
+	-- в бесконечном режиме цикл прерывается только поражением или уходом игроков
+	while endless or waveIndex < #Config.Waves do
+		waveIndex += 1
 		workspace:SetAttribute("Wave", waveIndex)
 		runWave(waveIndex)
 
@@ -115,7 +129,7 @@ local function playGame()
 		local bonus = Config.WaveBonusBase + Config.WaveBonusPerWave * waveIndex
 		workspace:SetAttribute("Money", getMoney() + bonus)
 
-		if waveIndex < #Config.Waves and not pause(Config.TimeBetweenWaves) then
+		if (endless or waveIndex < #Config.Waves) and not pause(Config.TimeBetweenWaves) then
 			return
 		end
 	end
@@ -130,6 +144,7 @@ while true do
 		task.wait(0.25)
 	end
 
+	resetGame() -- применяем сложность и режим, выбранные перед входом
 	playGame()
 
 	-- Если все ушли в хаб, матч просто сбрасывается без экрана победы или поражения

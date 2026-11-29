@@ -6,8 +6,7 @@
 local Config = {}
 
 -- Общие настройки
-Config.StartLives = 20
-Config.StartMoney = 250
+-- (стартовые деньги и жизни теперь зависят от сложности, см. Config.Difficulties)
 Config.FirstWaveDelay = 10 -- пауза перед первой волной
 Config.TimeBetweenWaves = 8 -- пауза между волнами
 Config.RestartDelay = 10 -- через сколько секунд после конца игры все вернутся в хаб
@@ -24,6 +23,62 @@ Config.Hub = {
 -- Башни
 Config.MaxTowerLevel = 3
 Config.SellRefund = 0.6 -- при продаже возвращается 60% вложенных денег
+
+-- Уровни сложности (выбираются в хабе)
+Config.DifficultyOrder = { "Easy", "Normal", "Hard", "Nightmare" }
+Config.DefaultDifficulty = "Normal"
+Config.Difficulties = {
+	Easy = {
+		Name = "Лёгкий",
+		StartMoney = 350,
+		StartLives = 30,
+		Health = 0.75, -- множитель здоровья врагов
+		Speed = 0.9, -- множитель скорости врагов
+		Reward = 1.2, -- множитель денег за убийство
+		Color = Color3.fromRGB(60, 255, 120),
+	},
+	Normal = {
+		Name = "Нормальный",
+		StartMoney = 250,
+		StartLives = 20,
+		Health = 1,
+		Speed = 1,
+		Reward = 1,
+		Color = Color3.fromRGB(0, 255, 240),
+	},
+	Hard = {
+		Name = "Сложный",
+		StartMoney = 250,
+		StartLives = 15,
+		Health = 1.35,
+		Speed = 1.1,
+		Reward = 0.9,
+		Color = Color3.fromRGB(255, 235, 0),
+	},
+	Nightmare = {
+		Name = "Кошмар",
+		StartMoney = 225,
+		StartLives = 10,
+		Health = 1.75,
+		Speed = 1.2,
+		Reward = 0.8,
+		Color = Color3.fromRGB(255, 40, 90),
+	},
+}
+
+-- Режимы игры
+Config.ModeOrder = { "Campaign", "Endless" }
+Config.DefaultMode = "Campaign"
+Config.Modes = {
+	Campaign = { Name = "Кампания", Color = Color3.fromRGB(0, 255, 240) },
+	Endless = { Name = "Бесконечный", Color = Color3.fromRGB(255, 0, 170) },
+}
+
+-- Бесконечный режим: после последней волны из Config.Waves новые создаются сами
+Config.Endless = {
+	HealthGrowth = 1.08, -- дополнительно +8% здоровья за каждую новую волну (накапливается)
+	BossEvery = 5, -- босс на каждой 5-й волне
+}
 
 -- Типы врагов
 Config.Enemies = {
@@ -99,6 +154,36 @@ Config.Waves = {
 		{ Type = "Boss", Count = 1, Interval = 1 },
 	},
 }
+
+-- Состав волны с номером index. Волны после последней создаются по формуле
+function Config.getWave(index)
+	if Config.Waves[index] then
+		return Config.Waves[index]
+	end
+
+	local extra = index - #Config.Waves
+	local interval = math.max(0.5 - 0.01 * extra, 0.2)
+	-- количество врагов ограничено, чтобы игра не тормозила: дальше растёт только здоровье
+	local wave = {
+		{ Type = "Basic", Count = math.min(15 + extra * 2, 35), Interval = interval },
+		{ Type = "Fast", Count = math.min(10 + extra * 2, 35), Interval = interval * 0.8 },
+		{ Type = "Tank", Count = math.min(6 + extra, 20), Interval = interval * 2.5 },
+	}
+	if index % Config.Endless.BossEvery == 0 then
+		table.insert(wave, { Type = "Boss", Count = math.min(1 + math.floor(extra / 10), 5), Interval = 2 })
+	end
+	return wave
+end
+
+-- Множитель здоровья врагов на волне index
+function Config.getHealthMultiplier(index, difficultyName)
+	local multiplier = 1 + Config.HealthPerWave * (index - 1)
+	local extra = index - #Config.Waves
+	if extra > 0 then
+		multiplier *= Config.Endless.HealthGrowth ^ extra
+	end
+	return multiplier * Config.Difficulties[difficultyName].Health
+end
 
 -- Порядок башен в магазине (клавиши 1-7)
 Config.TowerOrder = { "Basic", "Sniper", "Frost", "Tesla", "Rocket", "Laser", "Miner" }
