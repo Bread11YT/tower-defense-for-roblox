@@ -115,8 +115,10 @@ local function applyLevelVisuals(tower)
 
 	-- ядро и кольца вокруг головы растут вместе с ней
 	for _, f in ipairs(tower.Floaters) do
-		local d = headSize * f.K
-		f.Part.Size = f.Flat and Vector3.new(0.15, d, d) or Vector3.new(d, d, d)
+		if not f.Fixed then
+			local d = headSize * f.K
+			f.Part.Size = f.Flat and Vector3.new(0.15, d, d) or Vector3.new(d, d, d)
+		end
 	end
 
 	-- по одному кольцу на корпусе на каждый уровень
@@ -208,6 +210,21 @@ local function createTower(pad, typeName)
 	local floaters = {}
 	local deco = {}
 
+	-- Orbiters: детали, кружащие вокруг корпуса ("Body") или головы ("Head")
+	local orbiters = {}
+	local function addOrbiter(part, center, radius, speed, phase, y, localCFrame)
+		table.insert(orbiters, {
+			Part = part,
+			Center = center,
+			Radius = radius,
+			Speed = speed,
+			Phase = phase,
+			Y = y,
+			Local = localCFrame or CFrame.new(),
+		})
+		return part
+	end
+
 	local function addCore(k)
 		local core = make("Core", Enum.PartType.Ball, Vector3.new(1, 1, 1), color, Enum.Material.Neon)
 		table.insert(floaters, { Part = core, K = k, Flat = false, Tilt = CFrame.new(), Spin = 0 })
@@ -231,6 +248,11 @@ local function createTower(pad, typeName)
 		-- Стрелок: ядро, одно кольцо, рельсы по бокам ствола и тёмный кожух
 		addCore(0.55)
 		addHalo(1.8, CFrame.new(), 2)
+		-- два дрона-спутника кружат вокруг головы
+		for i = 0, 1 do
+			local drone = make("Drone", Enum.PartType.Block, Vector3.new(0.45, 0.45, 0.45), color, Enum.Material.Neon)
+			addOrbiter(drone, "Head", 2.1, 3, math.rad(180 * i), 0, CFrame.Angles(math.rad(45), math.rad(45), 0))
+		end
 		for _, side in ipairs({ -1, 1 }) do
 			addDeco(
 				Enum.PartType.Block,
@@ -252,6 +274,15 @@ local function createTower(pad, typeName)
 		addCore(0.45)
 		addHalo(1.9, CFrame.Angles(math.rad(70), 0, 0), 1.5)
 		addHalo(1.9, CFrame.Angles(math.rad(-70), 0, 0), -1.5)
+		-- лазерный целеуказатель вдоль ствола
+		local laser = addDeco(
+			Enum.PartType.Block,
+			Vector3.new(0.05, 0.05, 60),
+			CFrame.new(0, 0, -len / 2 - 30),
+			color,
+			Enum.Material.Neon
+		)
+		laser.Transparency = 0.6
 		for _, side in ipairs({ -1, 1 }) do
 			addDeco(
 				Enum.PartType.Block,
@@ -284,6 +315,12 @@ local function createTower(pad, typeName)
 		addCore(0.6)
 		addHalo(1.9, CFrame.Angles(math.rad(60), 0, 0), 2)
 		addHalo(1.9, CFrame.Angles(math.rad(-60), 0, 0), -2)
+		-- ледяные осколки кружат вокруг головы
+		for i = 0, 3 do
+			local shard = make("Shard", Enum.PartType.Block, Vector3.new(0.35, 0.9, 0.35), color, Enum.Material.Neon)
+			shard.Transparency = 0.25
+			addOrbiter(shard, "Head", 2.3, -2.5, math.rad(90 * i), 0, CFrame.Angles(0, 0, math.rad(20)))
+		end
 		for _, z in ipairs({ -0.6, 0, 0.6 }) do
 			addDeco(
 				Enum.PartType.Cylinder,
@@ -302,6 +339,53 @@ local function createTower(pad, typeName)
 				* CFrame.Angles(math.rad(-20), 0, math.rad(45))
 		end
 	end
+
+	-- броневые пластины кружат вокруг корпуса (тёмная плита + неоновая кромка)
+	for i = 0, 2 do
+		local phase = math.rad(120 * i)
+		local plate = make("Plate", Enum.PartType.Block, Vector3.new(1.1, 2.2, 0.25), DARK, Enum.Material.Metal)
+		addOrbiter(plate, "Body", 2.8, 0.8, phase, 0.4, CFrame.new())
+		local plateEdge = make("PlateEdge", Enum.PartType.Block, Vector3.new(1.1, 2.2, 0.06), color, Enum.Material.Neon)
+		addOrbiter(plateEdge, "Body", 2.8, 0.8, phase, 0.4, CFrame.new(0, 0, -0.15))
+	end
+
+	-- луч-маяк в небо над головой
+	local beacon = make("Beacon", Enum.PartType.Cylinder, Vector3.new(36, 0.25, 0.25), color, Enum.Material.Neon)
+	beacon.Transparency = 0.65
+	table.insert(floaters, {
+		Part = beacon,
+		K = 1,
+		Flat = false,
+		Fixed = true,
+		Tilt = CFrame.new(0, 18, 0) * UPRIGHT,
+		Spin = 0,
+	})
+
+	-- пульсирующее голографическое кольцо на земле
+	local glow = make("Glow", Enum.PartType.Cylinder, Vector3.new(0.1, 7, 7), color, Enum.Material.Neon)
+	glow.CFrame = CFrame.new(padTop + Vector3.new(0, 0.12, 0)) * UPRIGHT
+	glow.Transparency = 0.6
+
+	-- свечение и искры вокруг головы
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = 16
+	light.Brightness = 2
+	light.Shadows = false
+	light.Parent = head
+
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Color = ColorSequence.new(color)
+	sparks.LightEmission = 1
+	sparks.Rate = 10
+	sparks.Lifetime = NumberRange.new(0.8, 1.4)
+	sparks.Speed = NumberRange.new(1, 3)
+	sparks.SpreadAngle = Vector2.new(180, 180)
+	sparks.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.25),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparks.Parent = head
 
 	-- надпись с уровнем над головой
 	local gui = Instance.new("BillboardGui")
@@ -328,6 +412,8 @@ local function createTower(pad, typeName)
 		Make = make,
 		Rings = {},
 		Floaters = floaters,
+		Orbiters = orbiters,
+		Glow = glow,
 		Deco = deco,
 		Body = body,
 		Head = head,
@@ -491,6 +577,14 @@ RunService.Heartbeat:Connect(function(dt)
 		for _, f in ipairs(tower.Floaters) do
 			f.Part.CFrame = CFrame.new(headPos) * CFrame.Angles(0, t * f.Spin + tower.Phase, 0) * f.Tilt
 		end
+		for _, o in ipairs(tower.Orbiters) do
+			local center = (o.Center == "Head" and headPos or tower.Body.Position) + Vector3.new(0, o.Y, 0)
+			o.Part.CFrame = CFrame.new(center)
+				* CFrame.Angles(0, t * o.Speed + o.Phase, 0)
+				* CFrame.new(0, 0, -o.Radius)
+				* o.Local
+		end
+		tower.Glow.Transparency = 0.6 + 0.25 * math.sin(t * 3 + tower.Phase)
 		updateBarrel(tower, tower.AimDir)
 
 		tower.Cooldown -= dt
