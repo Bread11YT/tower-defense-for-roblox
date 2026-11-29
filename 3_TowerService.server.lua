@@ -87,24 +87,39 @@ local function syncPad(pad, tower)
 	pad:SetAttribute("Invested", tower and tower.Invested or nil)
 end
 
--- Повернуть ствол в сторону direction
+local UPRIGHT = CFrame.Angles(0, 0, math.rad(90)) -- ставит цилиндр вертикально
+local DARK = Color3.fromRGB(20, 18, 40)
+
+-- Повернуть ствол в сторону direction (вместе с деталями, которые едут за стволом)
 local function updateBarrel(tower, direction)
 	tower.AimDir = direction
 	local headPos = tower.Head.Position
 	local offset = tower.BarrelLength / 2 + tower.Head.Size.X * 0.25
-	tower.Barrel.CFrame = CFrame.lookAt(headPos, headPos + direction) * CFrame.new(0, 0, -offset)
+	local aim = CFrame.lookAt(headPos, headPos + direction)
+	local barrelCFrame = aim * CFrame.new(0, 0, -offset)
+	tower.Barrel.CFrame = barrelCFrame
+	for _, d in ipairs(tower.Deco) do
+		d.Part.CFrame = barrelCFrame * d.Offset
+	end
 end
 
--- Внешний вид зависит от уровня: крупнее "голова" и больше светящихся колец
+-- Внешний вид зависит от уровня: крупнее парящая голова и больше светящихся колец на корпусе
 local function applyLevelVisuals(tower)
 	local scale = 1 + 0.15 * (tower.Level - 1)
 	local headSize = 2.2 * scale
 	tower.Head.Size = Vector3.new(headSize, headSize, headSize)
-	tower.Head.Position = tower.Body.Position + Vector3.new(0, 2 + headSize / 2, 0)
-	tower.Gui.StudsOffset = Vector3.new(0, headSize / 2 + 1.2, 0)
+	tower.HeadBase = tower.Body.Position + Vector3.new(0, 2.6 + headSize / 2, 0)
+	tower.Head.Position = tower.HeadBase
+	tower.Gui.StudsOffset = Vector3.new(0, headSize / 2 + 1.4, 0)
 	tower.Label.Text = "LVL " .. tower.Level
 
-	-- по одному кольцу на каждый уровень
+	-- ядро и кольца вокруг головы растут вместе с ней
+	for _, f in ipairs(tower.Floaters) do
+		local d = headSize * f.K
+		f.Part.Size = f.Flat and Vector3.new(0.15, d, d) or Vector3.new(d, d, d)
+	end
+
+	-- по одному кольцу на корпусе на каждый уровень
 	while #tower.Rings < tower.Level do
 		local i = #tower.Rings + 1
 		local ring = tower.Make(
@@ -114,8 +129,7 @@ local function applyLevelVisuals(tower)
 			tower.Color,
 			Enum.Material.Neon
 		)
-		ring.CFrame = CFrame.new(tower.Body.Position + Vector3.new(0, -2 + 0.9 * i, 0))
-			* CFrame.Angles(0, 0, math.rad(90))
+		ring.CFrame = CFrame.new(tower.Body.Position + Vector3.new(0, -2 + 0.9 * i, 0)) * UPRIGHT
 		table.insert(tower.Rings, ring)
 	end
 
@@ -124,16 +138,17 @@ end
 
 local function createTower(pad, typeName)
 	local base = Config.Towers[typeName]
+	local color = base.Color
 	local padTop = pad.Position + Vector3.new(0, pad.Size.Y / 2, 0)
 	local parts = {}
 
 	-- создаёт деталь башни (закреплённую, без столкновений, со ссылкой на площадку)
-	local function make(name, shape, size, color, material)
+	local function make(name, shape, size, partColor, material)
 		local part = Instance.new("Part")
 		part.Name = name
 		part.Shape = shape
 		part.Size = size
-		part.Color = color
+		part.Color = partColor
 		part.Material = material or Enum.Material.SmoothPlastic
 		part.Anchored = true
 		part.CanCollide = false
@@ -143,7 +158,7 @@ local function createTower(pad, typeName)
 		return part
 	end
 
-	-- тёмное металлическое основание
+	-- основание с неоновым ободком
 	local baseDisc = make(
 		"Base",
 		Enum.PartType.Cylinder,
@@ -151,36 +166,142 @@ local function createTower(pad, typeName)
 		Color3.fromRGB(15, 12, 30),
 		Enum.Material.Metal
 	)
-	baseDisc.CFrame = CFrame.new(padTop + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	baseDisc.CFrame = CFrame.new(padTop + Vector3.new(0, 0.3, 0)) * UPRIGHT
 
-	-- корпус (тёмный цилиндр)
-	local body = make(
-		"Tower",
-		Enum.PartType.Cylinder,
-		Vector3.new(4, 3.2, 3.2),
-		Color3.fromRGB(20, 18, 40),
-		Enum.Material.Metal
-	)
-	body.CFrame = CFrame.new(padTop + Vector3.new(0, 2.6, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	local edge = make("BaseEdge", Enum.PartType.Cylinder, Vector3.new(0.15, 4.7, 4.7), color, Enum.Material.Neon)
+	edge.CFrame = CFrame.new(padTop + Vector3.new(0, 0.62, 0)) * UPRIGHT
 
-	-- светящаяся голова
+	-- корпус: тёмная колонна с четырьмя неоновыми полосами
+	local body = make("Tower", Enum.PartType.Cylinder, Vector3.new(4, 3.2, 3.2), DARK, Enum.Material.Metal)
+	body.CFrame = CFrame.new(padTop + Vector3.new(0, 2.6, 0)) * UPRIGHT
+
+	for i = 0, 3 do
+		local strip = make("Strip", Enum.PartType.Block, Vector3.new(0.3, 3.4, 0.12), color, Enum.Material.Neon)
+		strip.CFrame = CFrame.new(body.Position)
+			* CFrame.Angles(0, math.rad(90 * i + 45), 0)
+			* CFrame.new(0, 0, -1.62)
+	end
+
+	-- энергетический столб между корпусом и парящей головой
+	local pillar = make("Pillar", Enum.PartType.Cylinder, Vector3.new(1.1, 0.35, 0.35), color, Enum.Material.Neon)
+	pillar.CFrame = CFrame.new(body.Position + Vector3.new(0, 2.55, 0)) * UPRIGHT
+
+	-- парящая стеклянная голова (у снайпера - "алмаз")
+	local isSniper = typeName == "Sniper"
 	local head = make(
 		"Head",
-		Enum.PartType.Ball,
+		isSniper and Enum.PartType.Block or Enum.PartType.Ball,
 		Vector3.new(2.2, 2.2, 2.2),
-		base.Color,
-		Enum.Material.Neon
+		color:Lerp(DARK, 0.75),
+		Enum.Material.Glass
 	)
+	head.Transparency = 0.35
+	if isSniper then
+		head.CFrame = CFrame.Angles(math.rad(45), math.rad(45), 0)
+	end
 
 	-- неоновый ствол
 	local barrelSize = BARREL_SIZE[typeName] or BARREL_SIZE.Basic
-	local barrel = make(
-		"Barrel",
-		Enum.PartType.Block,
-		barrelSize,
-		base.Color,
-		Enum.Material.Neon
-	)
+	local barrel = make("Barrel", Enum.PartType.Block, barrelSize, color, Enum.Material.Neon)
+
+	-- Floaters: ядро и вращающиеся кольца вокруг головы. Deco: детали, едущие за стволом
+	local floaters = {}
+	local deco = {}
+
+	local function addCore(k)
+		local core = make("Core", Enum.PartType.Ball, Vector3.new(1, 1, 1), color, Enum.Material.Neon)
+		table.insert(floaters, { Part = core, K = k, Flat = false, Tilt = CFrame.new(), Spin = 0 })
+	end
+
+	local function addHalo(k, tilt, spin)
+		local halo = make("Halo", Enum.PartType.Cylinder, Vector3.new(0.15, 1, 1), color, Enum.Material.Neon)
+		table.insert(floaters, { Part = halo, K = k, Flat = true, Tilt = tilt * UPRIGHT, Spin = spin })
+	end
+
+	local function addDeco(shape, size, offset, partColor, material)
+		local part = make("Deco", shape, size, partColor, material)
+		table.insert(deco, { Part = part, Offset = offset })
+		return part
+	end
+
+	local len = barrelSize.Z
+	local RING_ALONG_Z = CFrame.Angles(0, math.rad(90), 0) -- цилиндр вдоль ствола
+
+	if typeName == "Basic" then
+		-- Стрелок: ядро, одно кольцо, рельсы по бокам ствола и тёмный кожух
+		addCore(0.55)
+		addHalo(1.8, CFrame.new(), 2)
+		for _, side in ipairs({ -1, 1 }) do
+			addDeco(
+				Enum.PartType.Block,
+				Vector3.new(0.12, 0.12, len * 0.9),
+				CFrame.new(side * 0.45, 0, 0),
+				color,
+				Enum.Material.Neon
+			)
+		end
+		addDeco(
+			Enum.PartType.Block,
+			Vector3.new(0.9, 0.9, 0.9),
+			CFrame.new(0, 0, len / 2 - 0.2),
+			DARK,
+			Enum.Material.Metal
+		)
+	elseif typeName == "Sniper" then
+		-- Снайпер: два пересекающихся кольца, прицел, кожух, дульный тормоз, антенны на корпусе
+		addCore(0.45)
+		addHalo(1.9, CFrame.Angles(math.rad(70), 0, 0), 1.5)
+		addHalo(1.9, CFrame.Angles(math.rad(-70), 0, 0), -1.5)
+		for _, side in ipairs({ -1, 1 }) do
+			addDeco(
+				Enum.PartType.Block,
+				Vector3.new(0.3, 0.5, len * 0.55),
+				CFrame.new(side * 0.4, 0, len * 0.2),
+				DARK,
+				Enum.Material.Metal
+			)
+		end
+		addDeco(
+			Enum.PartType.Block,
+			Vector3.new(0.25, 0.25, 1),
+			CFrame.new(0, 0.5, len * 0.1),
+			color,
+			Enum.Material.Neon
+		)
+		addDeco(
+			Enum.PartType.Cylinder,
+			Vector3.new(0.3, 0.9, 0.9),
+			CFrame.new(0, 0, -len / 2 + 0.2) * RING_ALONG_Z,
+			DARK,
+			Enum.Material.Metal
+		)
+		for _, side in ipairs({ -1, 1 }) do
+			local spike = make("Spike", Enum.PartType.Block, Vector3.new(0.2, 3, 0.2), color, Enum.Material.Neon)
+			spike.CFrame = CFrame.new(body.Position + Vector3.new(side * 2.1, 0.5, 0))
+		end
+	else
+		-- Ледяная: сильное ядро, два кольца, катушки на излучателе, кристаллы вокруг основания
+		addCore(0.6)
+		addHalo(1.9, CFrame.Angles(math.rad(60), 0, 0), 2)
+		addHalo(1.9, CFrame.Angles(math.rad(-60), 0, 0), -2)
+		for _, z in ipairs({ -0.6, 0, 0.6 }) do
+			addDeco(
+				Enum.PartType.Cylinder,
+				Vector3.new(0.25, 1.5, 1.5),
+				CFrame.new(0, 0, z) * RING_ALONG_Z,
+				color,
+				Enum.Material.Neon
+			)
+		end
+		for i = 0, 3 do
+			local crystal = make("Crystal", Enum.PartType.Block, Vector3.new(0.6, 2.2, 0.6), color, Enum.Material.Neon)
+			crystal.Transparency = 0.3
+			crystal.CFrame = CFrame.new(padTop)
+				* CFrame.Angles(0, math.rad(90 * i), 0)
+				* CFrame.new(0, 1.2, -2.2)
+				* CFrame.Angles(math.rad(-20), 0, math.rad(45))
+		end
+	end
 
 	-- надпись с уровнем над головой
 	local gui = Instance.new("BillboardGui")
@@ -193,7 +314,7 @@ local function createTower(pad, typeName)
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.SciFi
 	label.TextSize = 16
-	label.TextColor3 = base.Color
+	label.TextColor3 = color
 	label.TextStrokeTransparency = 0.4
 	label.Parent = gui
 
@@ -202,12 +323,16 @@ local function createTower(pad, typeName)
 		Type = typeName,
 		Level = 1,
 		Invested = base.Cost, -- сколько денег вложено (для продажи)
-		Color = base.Color,
+		Color = color,
 		Parts = parts,
 		Make = make,
 		Rings = {},
+		Floaters = floaters,
+		Deco = deco,
 		Body = body,
 		Head = head,
+		HeadBase = head.Position,
+		Phase = math.random() * 6.28, -- чтобы башни парили не синхронно
 		Barrel = barrel,
 		BarrelLength = barrelSize.Z,
 		AimDir = Vector3.new(0, 0, -1),
@@ -225,8 +350,8 @@ local function createTower(pad, typeName)
 	pad.Color = Color3.fromRGB(40, 10, 60)
 	syncPad(pad, tower)
 
-	Effects.burst(padTop + Vector3.new(0, 1.5, 0), base.Color, 16, 14, 0.7)
-	Effects.pulse(padTop + Vector3.new(0, 0.3, 0), base.Color, 7)
+	Effects.burst(padTop + Vector3.new(0, 1.5, 0), color, 16, 14, 0.7)
+	Effects.pulse(padTop + Vector3.new(0, 0.3, 0), color, 7)
 end
 
 local function removeTower(pad)
@@ -358,7 +483,16 @@ end
 
 -- Общий цикл для всех башен
 RunService.Heartbeat:Connect(function(dt)
+	local t = os.clock()
 	for _, tower in pairs(towers) do
+		-- голова парит, кольца вращаются, ствол и детали едут за головой
+		local headPos = tower.HeadBase + Vector3.new(0, math.sin(t * 2 + tower.Phase) * 0.25, 0)
+		tower.Head.Position = headPos
+		for _, f in ipairs(tower.Floaters) do
+			f.Part.CFrame = CFrame.new(headPos) * CFrame.Angles(0, t * f.Spin + tower.Phase, 0) * f.Tilt
+		end
+		updateBarrel(tower, tower.AimDir)
+
 		tower.Cooldown -= dt
 		tower.Retarget -= dt
 
