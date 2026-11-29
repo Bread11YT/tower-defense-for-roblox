@@ -100,13 +100,14 @@ Config.Waves = {
 	},
 }
 
--- Порядок башен в магазине (клавиши 1, 2, 3)
-Config.TowerOrder = { "Basic", "Sniper", "Frost" }
+-- Порядок башен в магазине (клавиши 1-7)
+Config.TowerOrder = { "Basic", "Sniper", "Frost", "Tesla", "Rocket", "Laser", "Miner" }
 
 -- Типы башен (характеристики 1 уровня)
 Config.Towers = {
 	Basic = {
 		Name = "Стрелок",
+		Short = "Простой и дешёвый",
 		Cost = 100,
 		Range = 20,
 		Damage = 25,
@@ -115,6 +116,7 @@ Config.Towers = {
 	},
 	Sniper = {
 		Name = "Снайпер",
+		Short = "Дальний и мощный",
 		Cost = 250,
 		Range = 42,
 		Damage = 130,
@@ -123,6 +125,7 @@ Config.Towers = {
 	},
 	Frost = {
 		Name = "Ледяная",
+		Short = "Замедляет врагов",
 		Cost = 175,
 		Range = 18,
 		Damage = 8,
@@ -131,20 +134,96 @@ Config.Towers = {
 		SlowDuration = 2, -- секунд
 		Color = Color3.fromRGB(90, 130, 255),
 	},
+	Tesla = {
+		Name = "Тесла",
+		Short = "Цепная молния",
+		Cost = 275,
+		Range = 18,
+		Damage = 30,
+		Cooldown = 1.1,
+		ChainCount = 2, -- на сколько ещё врагов перепрыгивает молния (+1 за уровень)
+		ChainRange = 10, -- как далеко может прыгнуть
+		ChainFalloff = 0.7, -- каждый прыжок наносит 70% от предыдущего урона
+		Color = Color3.fromRGB(255, 235, 0),
+	},
+	Rocket = {
+		Name = "Ракетная",
+		Short = "Взрыв по площади",
+		Cost = 350,
+		Range = 26,
+		Damage = 60,
+		Cooldown = 2.0,
+		SplashRadius = 7, -- радиус взрыва (+1 за уровень)
+		RocketSpeed = 55,
+		Color = Color3.fromRGB(255, 110, 20),
+	},
+	Laser = {
+		Name = "Лазер",
+		Short = "Урон растёт",
+		Cost = 325,
+		Range = 20,
+		Damage = 8,
+		Cooldown = 0.2,
+		RampMax = 3, -- во сколько раз вырастает урон по одной цели
+		RampTime = 3, -- за сколько секунд
+		Color = Color3.fromRGB(255, 40, 40),
+	},
+	Miner = {
+		Name = "Майнер",
+		Short = "Приносит деньги",
+		Cost = 200,
+		Range = 0, -- не стреляет
+		Cooldown = 5, -- раз во сколько секунд приносит доход
+		Income = 15, -- только пока на карте есть враги
+		MaxCount = 3, -- больше трёх поставить нельзя
+		Color = Color3.fromRGB(60, 255, 120),
+	},
 }
 
 -- Характеристики башни на нужном уровне
 function Config.getTowerStats(typeName, level)
 	local base = Config.Towers[typeName]
 	local k = level - 1
-	return {
-		Damage = math.floor(base.Damage * (1 + 0.6 * k) + 0.5),
-		Range = math.floor(base.Range * (1 + 0.1 * k) + 0.5),
-		Cooldown = base.Cooldown * (1 - 0.1 * k),
-		SlowFactor = base.SlowFactor,
-		SlowDuration = base.SlowDuration,
-		Color = base.Color,
-	}
+	local stats = table.clone(base)
+
+	stats.Range = math.floor(base.Range * (1 + 0.1 * k) + 0.5)
+	stats.Cooldown = base.Cooldown * (1 - 0.1 * k)
+	if base.Damage then
+		stats.Damage = math.floor(base.Damage * (1 + 0.6 * k) + 0.5)
+	end
+	if base.Income then
+		stats.Income = math.floor(base.Income * (1 + 0.6 * k) + 0.5)
+	end
+	if base.ChainCount then
+		stats.ChainCount = base.ChainCount + k
+	end
+	if base.SplashRadius then
+		stats.SplashRadius = base.SplashRadius + k
+	end
+
+	return stats
+end
+
+-- Описание башни для интерфейса (две строки)
+function Config.describeTower(typeName, level)
+	local stats = Config.getTowerStats(typeName, level)
+
+	if stats.Income then
+		return string.format("Доход: $%d раз в %.1f с во время волны\nМаксимум на карте: %d", stats.Income, stats.Cooldown, stats.MaxCount)
+	end
+
+	local text = string.format("Урон: %d  Радиус: %d  Ударов/с: %.1f", stats.Damage, stats.Range, 1 / stats.Cooldown)
+	local extra = ""
+	if stats.SlowFactor then
+		extra = "Замедляет врагов"
+	elseif stats.ChainCount then
+		extra = "Прыжков молнии: " .. stats.ChainCount
+	elseif stats.SplashRadius then
+		extra = "Радиус взрыва: " .. stats.SplashRadius
+	elseif stats.RampMax then
+		extra = "Урон растёт до x" .. stats.RampMax .. " на одной цели"
+	end
+	return text .. "\n" .. extra
 end
 
 -- Цена улучшения с текущего уровня на следующий

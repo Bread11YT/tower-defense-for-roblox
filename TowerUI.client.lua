@@ -71,17 +71,28 @@ shopLayout.Padding = UDim.new(0, 8)
 shopLayout.SortOrder = Enum.SortOrder.LayoutOrder
 shopLayout.Parent = shop
 
+-- на узких экранах (телефоны) магазин уменьшается, чтобы поместиться целиком
+local shopScale = Instance.new("UIScale")
+shopScale.Parent = shop
+
+local function fitShop()
+	local width = #Config.TowerOrder * 120 + 8
+	shopScale.Scale = math.min(1, (camera.ViewportSize.X - 24) / width)
+end
+camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitShop)
+fitShop()
+
 local shopButtons = {}
 
 for index, typeName in ipairs(Config.TowerOrder) do
 	local base = Config.Towers[typeName]
 
 	local button = Instance.new("TextButton")
-	button.Size = UDim2.fromOffset(130, 76)
+	button.Size = UDim2.fromOffset(112, 76)
 	button.LayoutOrder = index
 	button.BackgroundColor3 = base.Color:Lerp(Color3.new(0, 0, 0), 0.8)
 	button.Font = Theme.Font
-	button.TextSize = 17
+	button.TextSize = 16
 	button.TextColor3 = base.Color
 	button.Text = string.format("[%d] %s\n$%d", index, base.Name, base.Cost)
 	button.Parent = shop
@@ -124,7 +135,7 @@ end
 
 local panel = Instance.new("Frame")
 panel.AnchorPoint = Vector2.new(1, 1)
-panel.Position = UDim2.new(1, -16, 1, -16)
+panel.Position = UDim2.new(1, -16, 1, -120) -- выше магазина
 panel.Size = UDim2.fromOffset(270, 0)
 panel.AutomaticSize = Enum.AutomaticSize.Y
 panel.BackgroundColor3 = Theme.Panel
@@ -170,7 +181,7 @@ local function makePanelButton(order, color, strokeColor)
 end
 
 local titleLabel = makePanelLabel(1, 26, 20, Theme.Cyan)
-local statsLabel = makePanelLabel(2, 40, 15, Color3.fromRGB(200, 200, 220))
+local statsLabel = makePanelLabel(2, 52, 14, Color3.fromRGB(200, 200, 220))
 local upgradeButton = makePanelButton(3, Color3.fromRGB(0, 90, 85), Theme.Cyan)
 local sellButton = makePanelButton(4, Color3.fromRGB(110, 10, 70), Theme.Magenta)
 
@@ -215,12 +226,7 @@ local function refreshPanel()
 
 	titleLabel.Text = string.format("%s - ур. %d/%d", base.Name, level, Config.MaxTowerLevel)
 	titleLabel.TextColor3 = base.Color
-	statsLabel.Text = string.format(
-		"Урон: %d   Радиус: %d\nВыстрелов в секунду: %.1f",
-		stats.Damage,
-		stats.Range,
-		1 / stats.Cooldown
-	)
+	statsLabel.Text = Config.describeTower(typeName, level)
 
 	if level >= Config.MaxTowerLevel then
 		upgradeButton.Text = "Максимальный уровень"
@@ -233,7 +239,11 @@ local function refreshPanel()
 
 	sellButton.Text = string.format("Продать (+$%d)", math.floor(invested * Config.SellRefund))
 
-	showRing(selectedPad, stats.Range)
+	if stats.Range > 0 then
+		showRing(selectedPad, stats.Range)
+	else
+		ring.Parent = nil -- у майнера нет радиуса
+	end
 	ring.Color = base.Color
 	panel.Visible = true
 end
@@ -283,7 +293,7 @@ end)
 
 local toast = Instance.new("TextLabel")
 toast.AnchorPoint = Vector2.new(0.5, 1)
-toast.Position = UDim2.new(0.5, 0, 1, -130)
+toast.Position = UDim2.new(0.5, 0, 1, -124)
 toast.Size = UDim2.fromOffset(360, 36)
 toast.BackgroundColor3 = Color3.fromRGB(110, 10, 70)
 toast.BackgroundTransparency = 0.1
@@ -343,6 +353,10 @@ local HOTKEYS = {
 	[Enum.KeyCode.One] = 1,
 	[Enum.KeyCode.Two] = 2,
 	[Enum.KeyCode.Three] = 3,
+	[Enum.KeyCode.Four] = 4,
+	[Enum.KeyCode.Five] = 5,
+	[Enum.KeyCode.Six] = 6,
+	[Enum.KeyCode.Seven] = 7,
 }
 
 UserInputService.InputBegan:Connect(function(input, processed)

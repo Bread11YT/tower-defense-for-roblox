@@ -30,6 +30,10 @@ local BARREL_SIZE = {
 	Basic = Vector3.new(0.5, 0.5, 2.4),
 	Sniper = Vector3.new(0.35, 0.35, 3.8),
 	Frost = Vector3.new(1, 1, 1.8),
+	Tesla = Vector3.new(0.3, 0.3, 1.6),
+	Rocket = Vector3.new(1.7, 1.5, 2.2),
+	Laser = Vector3.new(0.4, 0.4, 3.2),
+	Miner = Vector3.new(0.2, 0.2, 0.2), -- ствол невидим: майнер не стреляет
 }
 local BEAM_THICKNESS = {
 	Basic = 0.2,
@@ -188,17 +192,17 @@ local function createTower(pad, typeName)
 	local pillar = make("Pillar", Enum.PartType.Cylinder, Vector3.new(1.1, 0.35, 0.35), color, Enum.Material.Neon)
 	pillar.CFrame = CFrame.new(body.Position + Vector3.new(0, 2.55, 0)) * UPRIGHT
 
-	-- парящая стеклянная голова (у снайпера - "алмаз")
-	local isSniper = typeName == "Sniper"
+	-- парящая стеклянная голова (у снайпера и майнера - "алмаз")
+	local isDiamond = typeName == "Sniper" or typeName == "Miner"
 	local head = make(
 		"Head",
-		isSniper and Enum.PartType.Block or Enum.PartType.Ball,
+		isDiamond and Enum.PartType.Block or Enum.PartType.Ball,
 		Vector3.new(2.2, 2.2, 2.2),
 		color:Lerp(DARK, 0.75),
 		Enum.Material.Glass
 	)
 	head.Transparency = 0.35
-	if isSniper then
+	if isDiamond then
 		head.CFrame = CFrame.Angles(math.rad(45), math.rad(45), 0)
 	end
 
@@ -309,6 +313,81 @@ local function createTower(pad, typeName)
 		for _, side in ipairs({ -1, 1 }) do
 			local spike = make("Spike", Enum.PartType.Block, Vector3.new(0.2, 3, 0.2), color, Enum.Material.Neon)
 			spike.CFrame = CFrame.new(body.Position + Vector3.new(side * 2.1, 0.5, 0))
+		end
+	elseif typeName == "Tesla" then
+		-- Тесла: три горизонтальных кольца-катушки, шаровые молнии и электроды у основания
+		addCore(0.6)
+		for _, y in ipairs({ -0.8, 0, 0.8 }) do
+			addHalo(y == 0 and 2 or 1.6, CFrame.new(0, y, 0), 3)
+		end
+		for i = 0, 2 do
+			local spark = make("Spark", Enum.PartType.Ball, Vector3.new(0.4, 0.4, 0.4), color, Enum.Material.Neon)
+			addOrbiter(spark, "Head", 2.4, 5, math.rad(120 * i), 0)
+		end
+		for i = 0, 3 do
+			local around = CFrame.new(padTop) * CFrame.Angles(0, math.rad(90 * i), 0)
+			local rod = make("Rod", Enum.PartType.Block, Vector3.new(0.25, 2.6, 0.25), DARK, Enum.Material.Metal)
+			rod.CFrame = around * CFrame.new(0, 1.9, -2.1)
+			local tip = make("RodTip", Enum.PartType.Ball, Vector3.new(0.6, 0.6, 0.6), color, Enum.Material.Neon)
+			tip.CFrame = around * CFrame.new(0, 3.4, -2.1)
+		end
+	elseif typeName == "Rocket" then
+		-- Ракетная: тёмный блок пусковых труб с неоновыми соплами и боковые крылья
+		barrel.Color = DARK
+		barrel.Material = Enum.Material.Metal
+		addCore(0.45)
+		addHalo(1.9, CFrame.new(), 1)
+		for _, x in ipairs({ -0.4, 0.4 }) do
+			for _, y in ipairs({ -0.35, 0.35 }) do
+				addDeco(
+					Enum.PartType.Cylinder,
+					Vector3.new(0.3, 0.55, 0.55),
+					CFrame.new(x, y, -len / 2 - 0.1) * RING_ALONG_Z,
+					color,
+					Enum.Material.Neon
+				)
+			end
+		end
+		for _, side in ipairs({ -1, 1 }) do
+			addDeco(
+				Enum.PartType.Block,
+				Vector3.new(0.2, 1.8, 1.2),
+				CFrame.new(side * 1.05, 0, 0.3),
+				color,
+				Enum.Material.Neon
+			)
+		end
+	elseif typeName == "Laser" then
+		-- Лазер: длинный излучатель с линзами и быстрые кольца
+		addCore(0.5)
+		addHalo(1.8, CFrame.Angles(math.rad(90), 0, 0), 5)
+		for index, z in ipairs({ -1.2, -0.3, 0.6 }) do
+			local d = 0.7 + 0.25 * index
+			addDeco(
+				Enum.PartType.Cylinder,
+				Vector3.new(0.2, d, d),
+				CFrame.new(0, 0, z) * RING_ALONG_Z,
+				index == 2 and color or DARK,
+				index == 2 and Enum.Material.Neon or Enum.Material.Metal
+			)
+		end
+		addDeco(Enum.PartType.Block, Vector3.new(1, 1, 0.8), CFrame.new(0, 0, len / 2 - 0.3), DARK, Enum.Material.Metal)
+	elseif typeName == "Miner" then
+		-- Майнер: монеты вокруг головы и серверные блоки у основания
+		barrel.Transparency = 1
+		barrel.CanQuery = false
+		addCore(0.5)
+		addHalo(2, CFrame.new(0, -1.2, 0), 1.5)
+		for i = 0, 2 do
+			local coin = make("Coin", Enum.PartType.Cylinder, Vector3.new(0.18, 0.9, 0.9), Color3.fromRGB(255, 220, 40), Enum.Material.Neon)
+			addOrbiter(coin, "Head", 2.3, 1.8, math.rad(120 * i), 0, CFrame.Angles(0, math.rad(90), 0))
+		end
+		for i = 0, 3 do
+			local around = CFrame.new(padTop) * CFrame.Angles(0, math.rad(90 * i), 0)
+			local server = make("Server", Enum.PartType.Block, Vector3.new(1, 1.6, 0.8), DARK, Enum.Material.Metal)
+			server.CFrame = around * CFrame.new(0, 1.4, -2.15)
+			local led = make("Led", Enum.PartType.Block, Vector3.new(0.7, 0.18, 0.1), color, Enum.Material.Neon)
+			led.CFrame = around * CFrame.new(0, 1.7, -2.58)
 		end
 	else
 		-- Ледяная: сильное ядро, два кольца, катушки на излучателе, кристаллы вокруг основания
@@ -429,8 +508,23 @@ local function createTower(pad, typeName)
 		Retarget = 0,
 		Target = nil,
 		Stats = Config.getTowerStats(typeName, 1),
+		Ramp = 0, -- сколько секунд лазер держит одну цель
+		RampTarget = nil,
+		LaserBeam = nil,
 	}
 	towers[pad] = tower
+
+	if tower.Stats.RampMax then
+		-- постоянный луч лазера: одна деталь, которую двигаем каждый кадр
+		local beam = make("LaserBeam", Enum.PartType.Block, Vector3.new(0.2, 0.2, 1), color, Enum.Material.Neon)
+		beam.Transparency = 1
+		beam.CanQuery = false
+		beam.CastShadow = false
+		tower.LaserBeam = beam
+	end
+	if tower.Stats.Income then
+		tower.Cooldown = tower.Stats.Cooldown -- первый доход не сразу
+	end
 
 	applyLevelVisuals(tower)
 	pad.Color = Color3.fromRGB(40, 10, 60)
@@ -465,6 +559,19 @@ placeRemote.OnServerEvent:Connect(function(player, pad, typeName)
 	local base = Config.Towers[typeName]
 	if not base or towers[pad] then
 		return
+	end
+
+	if base.MaxCount then
+		local count = 0
+		for _, tower in pairs(towers) do
+			if tower.Type == typeName then
+				count += 1
+			end
+		end
+		if count >= base.MaxCount then
+			notify(player, string.format("%s: не больше %d на карте", base.Name, base.MaxCount))
+			return
+		end
 	end
 
 	local money = getMoney()
@@ -551,25 +658,260 @@ local function findTarget(tower)
 	return best
 end
 
--- Выстрел: луч от дула, вспышки, урон и (для ледяной башни) замедление
-local function shoot(tower, enemy)
-	local tip = tower.Barrel.Position + tower.AimDir * (tower.BarrelLength / 2)
-	local hit = enemy.Part.Position
-	local color = tower.Stats.Color
+local function muzzle(tower)
+	return tower.Barrel.Position + tower.AimDir * (tower.BarrelLength / 2)
+end
 
-	Effects.beam(tip, hit, color, BEAM_THICKNESS[tower.Type] or 0.25)
-	Effects.burst(tip, color, 4, 10, 0.4)
-	Effects.burst(hit, color, 6, 12, 0.5)
+-- Все живые враги рядом с точкой (отдельный список: его можно обходить, нанося урон)
+local function enemiesNear(position, radius)
+	local list = {}
+	for _, enemy in ipairs(EnemyService.Enemies) do
+		if enemy.Alive and (enemy.Part.Position - position).Magnitude <= radius then
+			table.insert(list, enemy)
+		end
+	end
+	return list
+end
 
-	EnemyService.damage(enemy, tower.Stats.Damage)
-	if tower.Stats.SlowFactor then
-		EnemyService.slow(enemy, tower.Stats.SlowFactor, tower.Stats.SlowDuration)
+-- Тесла: молния бьёт цель и перепрыгивает на ближайших соседей
+local function shootChain(tower, enemy)
+	local stats = tower.Stats
+	local from = muzzle(tower)
+	local damage = stats.Damage
+	local struck = {}
+	local current = enemy
+
+	for _ = 0, stats.ChainCount do
+		local position = current.Part.Position
+		struck[current] = true
+
+		Effects.beam(from, position, stats.Color, 0.2)
+		Effects.burst(position, stats.Color, 5, 10, 0.4)
+		EnemyService.damage(current, math.floor(damage + 0.5))
+
+		-- ищем следующую жертву
+		local nextEnemy, nearest = nil, math.huge
+		for _, other in ipairs(enemiesNear(position, stats.ChainRange)) do
+			local distance = (other.Part.Position - position).Magnitude
+			if not struck[other] and distance < nearest then
+				nextEnemy, nearest = other, distance
+			end
+		end
+		if not nextEnemy then
+			break
+		end
+
+		from = position
+		current = nextEnemy
+		damage *= stats.ChainFalloff
 	end
 end
+
+-- Ракеты в полёте
+local rockets = {}
+local rocketsFolder = workspace:WaitForChild("Effects")
+
+local function launchRocket(tower, enemy)
+	local stats = tower.Stats
+	local from = muzzle(tower)
+
+	local part = Instance.new("Part")
+	part.Name = "Rocket"
+	part.Size = Vector3.new(0.5, 0.5, 1.6)
+	part.Color = stats.Color
+	part.Material = Enum.Material.Neon
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.CFrame = CFrame.lookAt(from, enemy.Part.Position)
+	part.Parent = rocketsFolder
+
+	-- огненный след
+	local trail = Instance.new("ParticleEmitter")
+	trail.Color = ColorSequence.new(stats.Color)
+	trail.LightEmission = 1
+	trail.Rate = 40
+	trail.Lifetime = NumberRange.new(0.2, 0.4)
+	trail.Speed = NumberRange.new(0, 1)
+	trail.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.6),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	trail.Parent = part
+
+	Effects.burst(from, stats.Color, 6, 8, 0.5)
+
+	table.insert(rockets, {
+		Part = part,
+		Position = from,
+		Target = enemy,
+		Goal = enemy.Part.Position,
+		Stats = stats,
+	})
+end
+
+local function updateRockets(dt)
+	for i = #rockets, 1, -1 do
+		local rocket = rockets[i]
+		-- ракета самонаводящаяся; если цель погибла, летит в её последнее место
+		if rocket.Target.Alive then
+			rocket.Goal = rocket.Target.Part.Position
+		end
+
+		local offset = rocket.Goal - rocket.Position
+		local step = rocket.Stats.RocketSpeed * dt
+
+		if offset.Magnitude <= step then
+			table.remove(rockets, i)
+			rocket.Part:Destroy()
+
+			Effects.burst(rocket.Goal, rocket.Stats.Color, 22, 18, 0.8)
+			Effects.pulse(rocket.Goal, rocket.Stats.Color, rocket.Stats.SplashRadius)
+			for _, enemy in ipairs(enemiesNear(rocket.Goal, rocket.Stats.SplashRadius)) do
+				EnemyService.damage(enemy, rocket.Stats.Damage)
+			end
+		else
+			rocket.Position += offset.Unit * step
+			rocket.Part.CFrame = CFrame.lookAt(rocket.Position, rocket.Goal)
+		end
+	end
+end
+
+local function clearRockets()
+	for _, rocket in ipairs(rockets) do
+		rocket.Part:Destroy()
+	end
+	table.clear(rockets)
+end
+
+-- Лазер: насколько сейчас усилен урон (от 1 до RampMax)
+local function rampMultiplier(tower)
+	local progress = math.min(tower.Ramp / tower.Stats.RampTime, 1)
+	return 1 + (tower.Stats.RampMax - 1) * progress
+end
+
+local function updateLaser(tower, target, dt)
+	if target ~= tower.RampTarget then
+		tower.RampTarget = target
+		tower.Ramp = 0
+	elseif target then
+		tower.Ramp += dt
+	end
+
+	local beam = tower.LaserBeam
+	if not target then
+		beam.Transparency = 1
+		return
+	end
+
+	local from = muzzle(tower)
+	local to = target.Part.Position
+	local distance = (to - from).Magnitude
+	local width = 0.12 * rampMultiplier(tower) -- луч толстеет вместе с уроном
+	beam.Size = Vector3.new(width, width, distance)
+	beam.CFrame = CFrame.lookAt(from, to) * CFrame.new(0, 0, -distance / 2)
+	beam.Transparency = 0.15
+end
+
+-- Выстрел: действие зависит от характеристик башни
+local function shoot(tower, enemy)
+	local stats = tower.Stats
+
+	if stats.ChainCount then
+		shootChain(tower, enemy)
+	elseif stats.SplashRadius then
+		launchRocket(tower, enemy)
+	elseif stats.RampMax then
+		local hit = enemy.Part.Position
+		Effects.burst(hit, stats.Color, 2, 8, 0.35)
+		EnemyService.damage(enemy, math.floor(stats.Damage * rampMultiplier(tower) + 0.5))
+	else
+		-- обычный выстрел: луч, вспышки, урон и (для ледяной башни) замедление
+		local tip = muzzle(tower)
+		local hit = enemy.Part.Position
+
+		Effects.beam(tip, hit, stats.Color, BEAM_THICKNESS[tower.Type] or 0.25)
+		Effects.burst(tip, stats.Color, 4, 10, 0.4)
+		Effects.burst(hit, stats.Color, 6, 12, 0.5)
+
+		EnemyService.damage(enemy, stats.Damage)
+		if stats.SlowFactor then
+			EnemyService.slow(enemy, stats.SlowFactor, stats.SlowDuration)
+		end
+	end
+end
+
+-- Майнер: приносит деньги, пока идёт волна
+local function updateMiner(tower, dt)
+	if workspace:GetAttribute("GameState") or #EnemyService.Enemies == 0 then
+		return
+	end
+
+	tower.Cooldown -= dt
+	if tower.Cooldown > 0 then
+		return
+	end
+	tower.Cooldown = tower.Stats.Cooldown
+	setMoney(getMoney() + tower.Stats.Income)
+
+	Effects.burst(tower.Head.Position, tower.Stats.Color, 10, 8, 0.5)
+	tower.Label.Text = "+$" .. tower.Stats.Income
+	task.delay(1, function()
+		tower.Label.Text = "LVL " .. tower.Level
+	end)
+end
+
+-- Наведение и стрельба боевой башни
+local function updateGun(tower, dt)
+	tower.Cooldown -= dt
+	tower.Retarget -= dt
+
+	-- цель пересматриваем 10 раз в секунду (всегда берём самого дальнего врага).
+	-- Лазер держится за свою цель, пока может: иначе урон не успеет вырасти
+	if tower.Retarget <= 0 then
+		tower.Retarget = 0.1
+		if not (tower.Stats.RampMax and tower.Target and tower.Target.Alive) then
+			tower.Target = findTarget(tower)
+		end
+	end
+
+	-- цель могла погибнуть или выйти из радиуса между пересмотрами
+	local target = tower.Target
+	if target then
+		local distance = (target.Part.Position - tower.Head.Position).Magnitude
+		if not target.Alive or distance > tower.Stats.Range then
+			target = nil
+			tower.Target = nil
+		end
+	end
+
+	if target then
+		local direction = target.Part.Position - tower.Head.Position
+		if direction.Magnitude > 0.1 then
+			updateBarrel(tower, direction.Unit)
+		end
+	end
+
+	if tower.LaserBeam then
+		updateLaser(tower, target, dt)
+	end
+
+	if target and tower.Cooldown <= 0 then
+		shoot(tower, target)
+		tower.Cooldown = tower.Stats.Cooldown
+	end
+end
+
+-- Новая игра: убираем ракеты, оставшиеся в полёте
+workspace:GetAttributeChangedSignal("Round"):Connect(clearRockets)
 
 -- Общий цикл для всех башен
 RunService.Heartbeat:Connect(function(dt)
 	local t = os.clock()
+	updateRockets(dt)
+
 	for _, tower in pairs(towers) do
 		-- голова парит, кольца вращаются, ствол и детали едут за головой
 		local headPos = tower.HeadBase + Vector3.new(0, math.sin(t * 2 + tower.Phase) * 0.25, 0)
@@ -587,35 +929,10 @@ RunService.Heartbeat:Connect(function(dt)
 		tower.Glow.Transparency = 0.6 + 0.25 * math.sin(t * 3 + tower.Phase)
 		updateBarrel(tower, tower.AimDir)
 
-		tower.Cooldown -= dt
-		tower.Retarget -= dt
-
-		-- цель пересматриваем 10 раз в секунду (всегда берём самого дальнего врага)
-		if tower.Retarget <= 0 then
-			tower.Retarget = 0.1
-			tower.Target = findTarget(tower)
-		end
-
-		-- цель могла погибнуть или выйти из радиуса между пересмотрами
-		local target = tower.Target
-		if target then
-			local distance = (target.Part.Position - tower.Head.Position).Magnitude
-			if not target.Alive or distance > tower.Stats.Range then
-				target = nil
-				tower.Target = nil
-			end
-		end
-
-		if target then
-			local direction = target.Part.Position - tower.Head.Position
-			if direction.Magnitude > 0.1 then
-				updateBarrel(tower, direction.Unit)
-			end
-
-			if tower.Cooldown <= 0 then
-				shoot(tower, target)
-				tower.Cooldown = tower.Stats.Cooldown
-			end
+		if tower.Stats.Income then
+			updateMiner(tower, dt)
+		else
+			updateGun(tower, dt)
 		end
 	end
 end)

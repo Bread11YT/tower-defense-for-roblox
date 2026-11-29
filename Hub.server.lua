@@ -320,24 +320,26 @@ local function makeBoard(x, heading, headingColor, rows)
 	local surface = addSurface(board, 30)
 	addText(surface, heading, headingColor, UDim2.fromScale(0.05, 0.03), UDim2.fromScale(0.9, 0.15))
 
-	local rowHeight = 0.76 / #rows
+	-- длинный список делим на две колонки, чтобы текст оставался крупным
+	local columns = #rows > 4 and 2 or 1
+	local perColumn = math.ceil(#rows / columns)
+	local rowHeight = 0.76 / perColumn
+	local width = 0.9 / columns
 	for index, row in ipairs(rows) do
-		local top = 0.2 + rowHeight * (index - 1)
-		addText(surface, row.Title, row.Color, UDim2.fromScale(0.05, top), UDim2.fromScale(0.9, rowHeight * 0.5))
-		addText(surface, row.Text, WHITE, UDim2.fromScale(0.05, top + rowHeight * 0.52), UDim2.fromScale(0.9, rowHeight * 0.34))
+		local left = 0.05 + width * math.floor((index - 1) / perColumn)
+		local top = 0.2 + rowHeight * ((index - 1) % perColumn)
+		local size = width - 0.02
+		addText(surface, row.Title, row.Color, UDim2.fromScale(left, top), UDim2.fromScale(size, rowHeight * 0.5))
+		addText(surface, row.Text, WHITE, UDim2.fromScale(left, top + rowHeight * 0.52), UDim2.fromScale(size, rowHeight * 0.34))
 	end
 end
 
 local towerRows = {}
 for _, typeName in ipairs(Config.TowerOrder) do
 	local tower = Config.Towers[typeName]
-	local text = string.format("Урон %d  |  Радиус %d  |  %.1f выстр./с", tower.Damage, tower.Range, 1 / tower.Cooldown)
-	if tower.SlowFactor then
-		text ..= "  |  замедляет"
-	end
 	table.insert(towerRows, {
 		Title = string.format("%s — $%d", tower.Name, tower.Cost),
-		Text = text,
+		Text = tower.Short,
 		Color = tower.Color,
 	})
 end
@@ -376,7 +378,8 @@ end
 
 for index, typeName in ipairs(Config.TowerOrder) do
 	local tower = Config.Towers[typeName]
-	local x, z = -28, (index - (#Config.TowerOrder + 1) / 2) * 12
+	local spacing = math.min(12, 60 / math.max(#Config.TowerOrder - 1, 1))
+	local x, z = -28, (index - (#Config.TowerOrder + 1) / 2) * spacing
 	makePedestal(x, z, tower.Color, tower.Name, 7.5)
 
 	local isSniper = typeName == "Sniper"
