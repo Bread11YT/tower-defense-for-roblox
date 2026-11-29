@@ -27,7 +27,7 @@ Config.Enemies = {
 		Reward = 10,
 		Damage = 1,
 		Size = Vector3.new(2, 2, 2),
-		Color = Color3.fromRGB(220, 60, 60),
+		Color = Color3.fromRGB(255, 30, 90),
 	},
 	Fast = {
 		Health = 60,
@@ -35,7 +35,7 @@ Config.Enemies = {
 		Reward = 12,
 		Damage = 1,
 		Size = Vector3.new(1.5, 1.5, 1.5),
-		Color = Color3.fromRGB(255, 200, 40),
+		Color = Color3.fromRGB(230, 255, 0),
 	},
 	Tank = {
 		Health = 400,
@@ -43,7 +43,7 @@ Config.Enemies = {
 		Reward = 35,
 		Damage = 3,
 		Size = Vector3.new(3.5, 3.5, 3.5),
-		Color = Color3.fromRGB(90, 90, 200),
+		Color = Color3.fromRGB(160, 70, 255),
 	},
 	Boss = {
 		Health = 2500,
@@ -51,7 +51,7 @@ Config.Enemies = {
 		Reward = 200,
 		Damage = 10,
 		Size = Vector3.new(6, 6, 6),
-		Color = Color3.fromRGB(150, 40, 190),
+		Color = Color3.fromRGB(255, 0, 170),
 	},
 }
 
@@ -105,7 +105,7 @@ Config.Towers = {
 		Range = 20,
 		Damage = 25,
 		Cooldown = 0.8,
-		Color = Color3.fromRGB(60, 160, 255),
+		Color = Color3.fromRGB(0, 255, 240),
 	},
 	Sniper = {
 		Name = "Снайпер",
@@ -113,7 +113,7 @@ Config.Towers = {
 		Range = 42,
 		Damage = 130,
 		Cooldown = 2.4,
-		Color = Color3.fromRGB(240, 120, 40),
+		Color = Color3.fromRGB(255, 0, 170),
 	},
 	Frost = {
 		Name = "Ледяная",
@@ -123,7 +123,7 @@ Config.Towers = {
 		Cooldown = 1.0,
 		SlowFactor = 0.5, -- враг движется с 50% скорости
 		SlowDuration = 2, -- секунд
-		Color = Color3.fromRGB(120, 220, 255),
+		Color = Color3.fromRGB(90, 130, 255),
 	},
 }
 

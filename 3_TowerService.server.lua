@@ -13,6 +13,14 @@ local Effects = require(ServerScriptService:WaitForChild("Effects"))
 
 local padsFolder = workspace:WaitForChild("TowerPads")
 
+-- Киберпанк: площадки светятся неоном
+for _, pad in ipairs(padsFolder:GetChildren()) do
+	if pad:IsA("BasePart") then
+		pad.Material = Enum.Material.Neon
+		pad.Color = Color3.fromRGB(0, 140, 160)
+	end
+end
+
 local towersFolder = Instance.new("Folder")
 towersFolder.Name = "Towers"
 towersFolder.Parent = workspace
@@ -94,7 +102,7 @@ local function applyLevelVisuals(tower)
 	tower.Head.Size = Vector3.new(headSize, headSize, headSize)
 	tower.Head.Position = tower.Body.Position + Vector3.new(0, 2 + headSize / 2, 0)
 	tower.Gui.StudsOffset = Vector3.new(0, headSize / 2 + 1.2, 0)
-	tower.Label.Text = "Ур. " .. tower.Level
+	tower.Label.Text = "LVL " .. tower.Level
 
 	-- по одному кольцу на каждый уровень
 	while #tower.Rings < tower.Level do
@@ -135,44 +143,43 @@ local function createTower(pad, typeName)
 		return part
 	end
 
-	-- каменное основание
+	-- тёмное металлическое основание
 	local baseDisc = make(
 		"Base",
 		Enum.PartType.Cylinder,
 		Vector3.new(0.6, 4.6, 4.6),
-		Color3.fromRGB(80, 82, 90),
-		Enum.Material.Slate
+		Color3.fromRGB(15, 12, 30),
+		Enum.Material.Metal
 	)
 	baseDisc.CFrame = CFrame.new(padTop + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90))
 
-	-- корпус (цилиндр)
+	-- корпус (тёмный цилиндр)
 	local body = make(
 		"Tower",
 		Enum.PartType.Cylinder,
 		Vector3.new(4, 3.2, 3.2),
-		base.Color:Lerp(Color3.new(0, 0, 0), 0.5),
+		Color3.fromRGB(20, 18, 40),
 		Enum.Material.Metal
 	)
 	body.CFrame = CFrame.new(padTop + Vector3.new(0, 2.6, 0)) * CFrame.Angles(0, 0, math.rad(90))
 
-	-- голова
+	-- светящаяся голова
 	local head = make(
 		"Head",
 		Enum.PartType.Ball,
 		Vector3.new(2.2, 2.2, 2.2),
-		base.Color:Lerp(Color3.new(1, 1, 1), 0.4),
-		Enum.Material.SmoothPlastic
+		base.Color,
+		Enum.Material.Neon
 	)
 
-	-- ствол: у ледяной башни светящийся, у остальных тёмный
+	-- неоновый ствол
 	local barrelSize = BARREL_SIZE[typeName] or BARREL_SIZE.Basic
-	local isFrost = typeName == "Frost"
 	local barrel = make(
 		"Barrel",
 		Enum.PartType.Block,
 		barrelSize,
-		isFrost and base.Color or Color3.fromRGB(55, 55, 65),
-		isFrost and Enum.Material.Neon or Enum.Material.Metal
+		base.Color,
+		Enum.Material.Neon
 	)
 
 	-- надпись с уровнем над головой
@@ -184,9 +191,9 @@ local function createTower(pad, typeName)
 	local label = Instance.new("TextLabel")
 	label.Size = UDim2.fromScale(1, 1)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBold
+	label.Font = Enum.Font.SciFi
 	label.TextSize = 16
-	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextColor3 = base.Color
 	label.TextStrokeTransparency = 0.4
 	label.Parent = gui
 
@@ -215,10 +222,11 @@ local function createTower(pad, typeName)
 	towers[pad] = tower
 
 	applyLevelVisuals(tower)
-	pad.Color = Color3.fromRGB(70, 70, 70)
+	pad.Color = Color3.fromRGB(40, 10, 60)
 	syncPad(pad, tower)
 
 	Effects.burst(padTop + Vector3.new(0, 1.5, 0), base.Color, 16, 14, 0.7)
+	Effects.pulse(padTop + Vector3.new(0, 0.3, 0), base.Color, 7)
 end
 
 local function removeTower(pad)
@@ -284,7 +292,9 @@ upgradeRemote.OnServerEvent:Connect(function(player, pad)
 	applyLevelVisuals(tower)
 	syncPad(pad, tower)
 
-	Effects.burst(tower.Head.Position, Color3.fromRGB(255, 230, 120), 24, 16, 0.7)
+	local gold = Color3.fromRGB(255, 235, 0)
+	Effects.burst(tower.Head.Position, gold, 24, 16, 0.7)
+	Effects.pulse(tower.Body.Position - Vector3.new(0, 1.5, 0), gold, 9)
 end)
 
 sellRemote.OnServerEvent:Connect(function(player, pad)
@@ -300,7 +310,7 @@ sellRemote.OnServerEvent:Connect(function(player, pad)
 	end
 
 	setMoney(getMoney() + math.floor(tower.Invested * Config.SellRefund))
-	Effects.burst(tower.Head.Position, Color3.fromRGB(190, 190, 190), 14, 12, 0.6)
+	Effects.burst(tower.Head.Position, Color3.fromRGB(255, 0, 170), 14, 12, 0.6)
 	removeTower(pad)
 end)
 

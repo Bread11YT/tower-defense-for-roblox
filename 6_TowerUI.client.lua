@@ -1,6 +1,7 @@
 -- LocalScript (именно LocalScript!)
 -- Куда положить: StarterPlayer -> StarterPlayerScripts
--- Название скрипта: TowerUI (НОВЫЙ скрипт)
+-- Название скрипта: TowerUI
+-- (ЗАМЕНИТЕ старый код целиком)
 -- Магазин башен, панель улучшения/продажи и обработка кликов по площадкам.
 
 local Players = game:GetService("Players")
@@ -8,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Theme = require(ReplicatedStorage:WaitForChild("Theme"))
 local remotes = ReplicatedStorage:WaitForChild("TowerRemotes")
 local placeRemote = remotes:WaitForChild("Place")
 local upgradeRemote = remotes:WaitForChild("Upgrade")
@@ -30,9 +32,10 @@ gui.Name = "TowerUI"
 gui.ResetOnSpawn = false
 gui.Parent = playerGui
 
-local function addCorner(object, radius)
+-- Острые углы в киберпанк-стиле
+local function addCorner(object)
 	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, radius)
+	corner.CornerRadius = UDim.new(0, 2)
 	corner.Parent = object
 end
 
@@ -54,12 +57,13 @@ shop.AnchorPoint = Vector2.new(0.5, 1)
 shop.Position = UDim2.new(0.5, 0, 1, -16)
 shop.Size = UDim2.fromOffset(0, 0)
 shop.AutomaticSize = Enum.AutomaticSize.XY
-shop.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
-shop.BackgroundTransparency = 0.2
+shop.BackgroundColor3 = Theme.Panel
+shop.BackgroundTransparency = 0.1
 shop.BorderSizePixel = 0
 shop.Parent = gui
-addCorner(shop, 10)
+addCorner(shop)
 addPadding(shop, 8)
+Theme.neonStroke(shop, Theme.Purple)
 
 local shopLayout = Instance.new("UIListLayout")
 shopLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -75,18 +79,19 @@ for index, typeName in ipairs(Config.TowerOrder) do
 	local button = Instance.new("TextButton")
 	button.Size = UDim2.fromOffset(130, 76)
 	button.LayoutOrder = index
-	button.BackgroundColor3 = base.Color:Lerp(Color3.new(0, 0, 0), 0.55)
-	button.Font = Enum.Font.GothamBold
+	button.BackgroundColor3 = base.Color:Lerp(Color3.new(0, 0, 0), 0.8)
+	button.Font = Theme.Font
 	button.TextSize = 17
-	button.TextColor3 = WHITE
+	button.TextColor3 = base.Color
 	button.Text = string.format("[%d] %s\n$%d", index, base.Name, base.Cost)
 	button.Parent = shop
-	addCorner(button, 8)
+	addCorner(button)
 
+	-- неоновая обводка цвета башни (показывается у выбранной)
 	local stroke = Instance.new("UIStroke")
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border -- обводка кнопки, а не текста
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Thickness = 3
-	stroke.Color = WHITE
+	stroke.Color = base.Color
 	stroke.Parent = button
 
 	shopButtons[typeName] = { Button = button, Stroke = stroke }
@@ -122,13 +127,14 @@ panel.AnchorPoint = Vector2.new(1, 1)
 panel.Position = UDim2.new(1, -16, 1, -16)
 panel.Size = UDim2.fromOffset(270, 0)
 panel.AutomaticSize = Enum.AutomaticSize.Y
-panel.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
-panel.BackgroundTransparency = 0.2
+panel.BackgroundColor3 = Theme.Panel
+panel.BackgroundTransparency = 0.1
 panel.BorderSizePixel = 0
 panel.Visible = false
 panel.Parent = gui
-addCorner(panel, 10)
+addCorner(panel)
 addPadding(panel, 10)
+Theme.neonStroke(panel, Theme.Cyan)
 
 local panelLayout = Instance.new("UIListLayout")
 panelLayout.Padding = UDim.new(0, 6)
@@ -140,7 +146,7 @@ local function makePanelLabel(order, height, textSize, color)
 	label.LayoutOrder = order
 	label.Size = UDim2.new(1, 0, 0, height)
 	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBold
+	label.Font = Theme.Font
 	label.TextSize = textSize
 	label.TextColor3 = color
 	label.TextXAlignment = Enum.TextXAlignment.Left
@@ -149,23 +155,24 @@ local function makePanelLabel(order, height, textSize, color)
 	return label
 end
 
-local function makePanelButton(order, color)
+local function makePanelButton(order, color, strokeColor)
 	local button = Instance.new("TextButton")
 	button.LayoutOrder = order
 	button.Size = UDim2.new(1, 0, 0, 38)
 	button.BackgroundColor3 = color
-	button.Font = Enum.Font.GothamBold
+	button.Font = Theme.Font
 	button.TextSize = 18
 	button.TextColor3 = WHITE
 	button.Parent = panel
-	addCorner(button, 8)
+	addCorner(button)
+	Theme.neonStroke(button, strokeColor, 1)
 	return button
 end
 
-local titleLabel = makePanelLabel(1, 26, 20, WHITE)
-local statsLabel = makePanelLabel(2, 40, 15, Color3.fromRGB(200, 200, 200))
-local upgradeButton = makePanelButton(3, Color3.fromRGB(50, 140, 70))
-local sellButton = makePanelButton(4, Color3.fromRGB(150, 60, 60))
+local titleLabel = makePanelLabel(1, 26, 20, Theme.Cyan)
+local statsLabel = makePanelLabel(2, 40, 15, Color3.fromRGB(200, 200, 220))
+local upgradeButton = makePanelButton(3, Color3.fromRGB(0, 90, 85), Theme.Cyan)
+local sellButton = makePanelButton(4, Color3.fromRGB(110, 10, 70), Theme.Magenta)
 
 ----------------------------------------------------------------------
 -- Кольцо радиуса вокруг выбранной башни (видно только вам)
@@ -180,8 +187,8 @@ ring.CanQuery = false
 ring.CanTouch = false
 ring.CastShadow = false
 ring.Material = Enum.Material.Neon
-ring.Color = WHITE
-ring.Transparency = 0.85
+ring.Color = Theme.Cyan
+ring.Transparency = 0.8
 
 local function showRing(pad, range)
 	ring.Size = Vector3.new(0.2, range * 2, range * 2)
@@ -207,6 +214,7 @@ local function refreshPanel()
 	local stats = Config.getTowerStats(typeName, level)
 
 	titleLabel.Text = string.format("%s - ур. %d/%d", base.Name, level, Config.MaxTowerLevel)
+	titleLabel.TextColor3 = base.Color
 	statsLabel.Text = string.format(
 		"Урон: %d   Радиус: %d\nВыстрелов в секунду: %.1f",
 		stats.Damage,
@@ -226,6 +234,7 @@ local function refreshPanel()
 	sellButton.Text = string.format("Продать (+$%d)", math.floor(invested * Config.SellRefund))
 
 	showRing(selectedPad, stats.Range)
+	ring.Color = base.Color
 	panel.Visible = true
 end
 
@@ -270,14 +279,15 @@ local toast = Instance.new("TextLabel")
 toast.AnchorPoint = Vector2.new(0.5, 1)
 toast.Position = UDim2.new(0.5, 0, 1, -130)
 toast.Size = UDim2.fromOffset(360, 36)
-toast.BackgroundColor3 = Color3.fromRGB(150, 50, 50)
+toast.BackgroundColor3 = Color3.fromRGB(110, 10, 70)
 toast.BackgroundTransparency = 0.1
-toast.Font = Enum.Font.GothamBold
+toast.Font = Theme.Font
 toast.TextSize = 18
 toast.TextColor3 = WHITE
 toast.Visible = false
 toast.Parent = gui
-addCorner(toast, 8)
+addCorner(toast)
+Theme.neonStroke(toast, Theme.Magenta, 1)
 
 local toastId = 0
 local function showToast(text)

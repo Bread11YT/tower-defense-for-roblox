@@ -8,12 +8,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local Theme = require(ReplicatedStorage:WaitForChild("Theme"))
 local Effects = require(ServerScriptService:WaitForChild("Effects"))
 
 local EnemyService = {}
 EnemyService.Enemies = {} -- список живых врагов (используют башни)
 
-local SLOW_COLOR = Color3.fromRGB(150, 220, 255)
+local SLOW_COLOR = Color3.fromRGB(80, 120, 255)
 
 -- События для игрового цикла
 local reachedEndEvent = Instance.new("BindableEvent")
@@ -54,64 +55,93 @@ local function addPart(model, shape, size, cframe, color, material)
 	return part
 end
 
--- Создаём модель врага: тело, глаза и отличительные детали для каждого типа
+-- Создаём модель врага: неоновый дрон с визором, бронёй и свечением
 local function createBody(stats, typeName)
 	local model = Instance.new("Model")
 	model.Name = "Enemy"
 
 	local body = addPart(
 		model,
-		Enum.PartType.Ball,
+		Enum.PartType.Block,
 		stats.Size,
 		CFrame.new(0, 0, 0),
 		stats.Color,
-		Enum.Material.SmoothPlastic
+		Enum.Material.Neon
 	)
 	body.Name = "Body"
 	model.PrimaryPart = body
 
 	local s = stats.Size.X
+	local dark = Color3.fromRGB(15, 12, 28)
 
-	-- глаза (смотрят вперёд по ходу движения, то есть в сторону -Z)
+	-- свечение вокруг дрона
+	local light = Instance.new("PointLight")
+	light.Color = stats.Color
+	light.Range = s * 3
+	light.Brightness = 1.5
+	light.Shadows = false
+	light.Parent = body
+
+	-- тёмные бронепластины по бокам
 	for _, side in ipairs({ -1, 1 }) do
-		local eyeCFrame = body.CFrame * CFrame.new(side * s * 0.22, s * 0.12, -s * 0.4)
-		local eye = addPart(
-			model,
-			Enum.PartType.Ball,
-			Vector3.new(s * 0.3, s * 0.3, s * 0.3),
-			eyeCFrame,
-			Color3.new(1, 1, 1)
-		)
-		eye.Name = "Eye"
 		addPart(
 			model,
-			Enum.PartType.Ball,
-			Vector3.new(s * 0.14, s * 0.14, s * 0.14),
-			eyeCFrame * CFrame.new(0, 0, -s * 0.12),
-			Color3.new(0, 0, 0)
+			Enum.PartType.Block,
+			Vector3.new(s * 0.15, s * 0.7, s * 0.7),
+			body.CFrame * CFrame.new(side * s * 0.52, 0, 0),
+			dark,
+			Enum.Material.Metal
 		)
 	end
 
+	-- визор (смотрит вперёд по ходу движения, то есть в сторону -Z)
+	addPart(
+		model,
+		Enum.PartType.Block,
+		Vector3.new(s * 0.7, s * 0.16, s * 0.1),
+		body.CFrame * CFrame.new(0, s * 0.12, -s * 0.5),
+		Color3.new(1, 1, 1),
+		Enum.Material.Neon
+	)
+
+	-- антенна с огоньком
+	addPart(
+		model,
+		Enum.PartType.Block,
+		Vector3.new(s * 0.06, s * 0.4, s * 0.06),
+		body.CFrame * CFrame.new(s * 0.25, s * 0.7, 0),
+		dark,
+		Enum.Material.Metal
+	)
+	addPart(
+		model,
+		Enum.PartType.Ball,
+		Vector3.new(s * 0.14, s * 0.14, s * 0.14),
+		body.CFrame * CFrame.new(s * 0.25, s * 0.95, 0),
+		Theme.Yellow,
+		Enum.Material.Neon
+	)
+
 	if typeName == "Tank" then
-		-- "шлем": плоский диск сверху
+		-- тяжёлая броня сверху
 		addPart(
 			model,
-			Enum.PartType.Cylinder,
-			Vector3.new(s * 0.18, s * 0.95, s * 0.95),
-			body.CFrame * CFrame.new(0, s * 0.42, 0) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(60, 60, 80),
+			Enum.PartType.Block,
+			Vector3.new(s * 1.05, s * 0.2, s * 1.05),
+			body.CFrame * CFrame.new(0, s * 0.55, 0),
+			dark,
 			Enum.Material.Metal
 		)
 	elseif typeName == "Boss" then
-		-- рога
+		-- неоновые шипы
 		for _, side in ipairs({ -1, 1 }) do
 			addPart(
 				model,
 				Enum.PartType.Block,
-				Vector3.new(s * 0.14, s * 0.45, s * 0.14),
-				body.CFrame * CFrame.new(side * s * 0.28, s * 0.5, 0) * CFrame.Angles(0, 0, math.rad(-side * 25)),
-				Color3.fromRGB(30, 20, 40),
-				Enum.Material.Metal
+				Vector3.new(s * 0.12, s * 0.6, s * 0.12),
+				body.CFrame * CFrame.new(side * s * 0.3, s * 0.65, 0) * CFrame.Angles(0, 0, math.rad(-side * 25)),
+				Theme.Cyan,
+				Enum.Material.Neon
 			)
 		end
 	end
@@ -125,14 +155,15 @@ local function createBody(stats, typeName)
 
 	local back = Instance.new("Frame")
 	back.Size = UDim2.fromScale(1, 1)
-	back.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+	back.BackgroundColor3 = Color3.fromRGB(10, 6, 20)
 	back.BorderSizePixel = 0
 	back.Parent = gui
+	Theme.neonStroke(back, Theme.Purple, 1)
 
 	local fill = Instance.new("Frame")
 	fill.Name = "Fill"
 	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = Color3.fromRGB(80, 220, 80)
+	fill.BackgroundColor3 = Theme.Cyan
 	fill.BorderSizePixel = 0
 	fill.Parent = back
 
@@ -155,12 +186,16 @@ function EnemyService.damage(enemy, amount)
 		return
 	end
 	enemy.Health -= amount
-	enemy.Fill.Size = UDim2.fromScale(math.max(enemy.Health, 0) / enemy.MaxHealth, 1)
+
+	local ratio = math.max(enemy.Health, 0) / enemy.MaxHealth
+	enemy.Fill.Size = UDim2.fromScale(ratio, 1)
+	enemy.Fill.BackgroundColor3 = Theme.Magenta:Lerp(Theme.Cyan, ratio)
 
 	if enemy.Health <= 0 then
-		-- взрыв частиц цвета врага (у босса побольше)
+		-- взрыв осколков и ударное кольцо цвета врага (у босса побольше)
 		local count = enemy.Stats.Size.X > 5 and 45 or 14
 		Effects.burst(enemy.Part.Position, enemy.Stats.Color, count, 16, 0.7)
+		Effects.pulse(enemy.Part.Position, enemy.Stats.Color, enemy.Stats.Size.X * 2)
 
 		killedEvent:Fire(enemy.Stats.Reward)
 		destroyEnemy(enemy)
@@ -233,7 +268,7 @@ RunService.Heartbeat:Connect(function(dt)
 	for i = #EnemyService.Enemies, 1, -1 do
 		local enemy = EnemyService.Enemies[i]
 
-		-- замедление: меняем скорость и подкрашиваем врага голубым
+		-- замедление: меняем скорость и подкрашиваем врага синим
 		local slowed = now < enemy.SlowUntil
 		local speed = enemy.Stats.Speed * (slowed and enemy.SlowFactor or 1)
 		local color = slowed and SLOW_COLOR or enemy.Stats.Color
