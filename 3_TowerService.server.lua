@@ -4,12 +4,12 @@
 -- (ЗАМЕНИТЕ старый код целиком)
 
 local RunService = game:GetService("RunService")
-local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local EnemyService = require(ServerScriptService:WaitForChild("EnemyService"))
+local Effects = require(ServerScriptService:WaitForChild("Effects"))
 
 local padsFolder = workspace:WaitForChild("TowerPads")
 
@@ -17,11 +17,19 @@ local towersFolder = Instance.new("Folder")
 towersFolder.Name = "Towers"
 towersFolder.Parent = workspace
 
-local effectsFolder = Instance.new("Folder")
-effectsFolder.Name = "Effects"
-effectsFolder.Parent = workspace
+-- Внешний вид стволов и лучей для каждого типа башни
+local BARREL_SIZE = {
+	Basic = Vector3.new(0.5, 0.5, 2.4),
+	Sniper = Vector3.new(0.35, 0.35, 3.8),
+	Frost = Vector3.new(1, 1, 1.8),
+}
+local BEAM_THICKNESS = {
+	Basic = 0.2,
+	Sniper = 0.45,
+	Frost = 0.35,
+}
 
--- RemoteEvent'ы для общения с клиентом (создаём из кода, вручную ничего не нужно)
+-- RemoteEvent'ы для общения с клиентом (создаём из кода)
 local remotes = Instance.new("Folder")
 remotes.Name = "TowerRemotes"
 
@@ -56,7 +64,7 @@ local function isValidPad(pad)
 	return typeof(pad) == "Instance" and pad:IsA("BasePart") and pad.Parent == padsFolder
 end
 
--- Ссылка с модели башни на её площадку (клиент по ней понимает, на какую башню кликнули)
+-- Ссылка с детали башни на её площадку (клиент по ней понимает, на какую башню кликнули)
 local function addPadRef(part, pad)
 	local ref = Instance.new("ObjectValue")
 	ref.Name = "Pad"
@@ -71,37 +79,103 @@ local function syncPad(pad, tower)
 	pad:SetAttribute("Invested", tower and tower.Invested or nil)
 end
 
--- Внешний вид зависит от уровня: чем выше уровень, тем крупнее "голова"
+-- Повернуть ствол в сторону direction
+local function updateBarrel(tower, direction)
+	tower.AimDir = direction
+	local headPos = tower.Head.Position
+	local offset = tower.BarrelLength / 2 + tower.Head.Size.X * 0.25
+	tower.Barrel.CFrame = CFrame.lookAt(headPos, headPos + direction) * CFrame.new(0, 0, -offset)
+end
+
+-- Внешний вид зависит от уровня: крупнее "голова" и больше светящихся колец
 local function applyLevelVisuals(tower)
 	local scale = 1 + 0.15 * (tower.Level - 1)
 	local headSize = 2.2 * scale
 	tower.Head.Size = Vector3.new(headSize, headSize, headSize)
 	tower.Head.Position = tower.Body.Position + Vector3.new(0, 2 + headSize / 2, 0)
-	tower.Gui.StudsOffset = Vector3.new(0, headSize / 2 + 1, 0)
+	tower.Gui.StudsOffset = Vector3.new(0, headSize / 2 + 1.2, 0)
 	tower.Label.Text = "Ур. " .. tower.Level
+
+	-- по одному кольцу на каждый уровень
+	while #tower.Rings < tower.Level do
+		local i = #tower.Rings + 1
+		local ring = tower.Make(
+			"Ring" .. i,
+			Enum.PartType.Cylinder,
+			Vector3.new(0.3, 3.45, 3.45),
+			tower.Color,
+			Enum.Material.Neon
+		)
+		ring.CFrame = CFrame.new(tower.Body.Position + Vector3.new(0, -2 + 0.9 * i, 0))
+			* CFrame.Angles(0, 0, math.rad(90))
+		table.insert(tower.Rings, ring)
+	end
+
+	updateBarrel(tower, tower.AimDir)
 end
 
 local function createTower(pad, typeName)
 	local base = Config.Towers[typeName]
+	local padTop = pad.Position + Vector3.new(0, pad.Size.Y / 2, 0)
+	local parts = {}
 
-	local body = Instance.new("Part")
-	body.Name = "Tower"
-	body.Size = Vector3.new(3, 4, 3)
-	body.Color = base.Color
-	body.Anchored = true
-	body.Position = pad.Position + Vector3.new(0, pad.Size.Y / 2 + 2, 0)
-	body.Parent = towersFolder
-	addPadRef(body, pad)
+	-- создаёт деталь башни (закреплённую, без столкновений, со ссылкой на площадку)
+	local function make(name, shape, size, color, material)
+		local part = Instance.new("Part")
+		part.Name = name
+		part.Shape = shape
+		part.Size = size
+		part.Color = color
+		part.Material = material or Enum.Material.SmoothPlastic
+		part.Anchored = true
+		part.CanCollide = false
+		part.Parent = towersFolder
+		addPadRef(part, pad)
+		table.insert(parts, part)
+		return part
+	end
 
-	local head = Instance.new("Part")
-	head.Name = "Head"
-	head.Shape = Enum.PartType.Ball
-	head.Color = base.Color:Lerp(Color3.new(1, 1, 1), 0.4)
-	head.Anchored = true
-	head.CanCollide = false
-	head.Parent = towersFolder
-	addPadRef(head, pad)
+	-- каменное основание
+	local baseDisc = make(
+		"Base",
+		Enum.PartType.Cylinder,
+		Vector3.new(0.6, 4.6, 4.6),
+		Color3.fromRGB(80, 82, 90),
+		Enum.Material.Slate
+	)
+	baseDisc.CFrame = CFrame.new(padTop + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90))
 
+	-- корпус (цилиндр)
+	local body = make(
+		"Tower",
+		Enum.PartType.Cylinder,
+		Vector3.new(4, 3.2, 3.2),
+		base.Color:Lerp(Color3.new(0, 0, 0), 0.5),
+		Enum.Material.Metal
+	)
+	body.CFrame = CFrame.new(padTop + Vector3.new(0, 2.6, 0)) * CFrame.Angles(0, 0, math.rad(90))
+
+	-- голова
+	local head = make(
+		"Head",
+		Enum.PartType.Ball,
+		Vector3.new(2.2, 2.2, 2.2),
+		base.Color:Lerp(Color3.new(1, 1, 1), 0.4),
+		Enum.Material.SmoothPlastic
+	)
+
+	-- ствол: у ледяной башни светящийся, у остальных тёмный
+	local barrelSize = BARREL_SIZE[typeName] or BARREL_SIZE.Basic
+	local isFrost = typeName == "Frost"
+	local barrel = make(
+		"Barrel",
+		Enum.PartType.Block,
+		barrelSize,
+		isFrost and base.Color or Color3.fromRGB(55, 55, 65),
+		isFrost and Enum.Material.Neon or Enum.Material.Metal
+	)
+
+	-- надпись с уровнем над головой
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromOffset(70, 20)
 	gui.AlwaysOnTop = true
@@ -121,12 +195,21 @@ local function createTower(pad, typeName)
 		Type = typeName,
 		Level = 1,
 		Invested = base.Cost, -- сколько денег вложено (для продажи)
+		Color = base.Color,
+		Parts = parts,
+		Make = make,
+		Rings = {},
 		Body = body,
 		Head = head,
+		Barrel = barrel,
+		BarrelLength = barrelSize.Z,
+		AimDir = Vector3.new(0, 0, -1),
 		Gui = gui,
 		Label = label,
 		PadColor = pad.Color,
 		Cooldown = 0,
+		Retarget = 0,
+		Target = nil,
 		Stats = Config.getTowerStats(typeName, 1),
 	}
 	towers[pad] = tower
@@ -134,6 +217,8 @@ local function createTower(pad, typeName)
 	applyLevelVisuals(tower)
 	pad.Color = Color3.fromRGB(70, 70, 70)
 	syncPad(pad, tower)
+
+	Effects.burst(padTop + Vector3.new(0, 1.5, 0), base.Color, 16, 14, 0.7)
 end
 
 local function removeTower(pad)
@@ -143,8 +228,9 @@ local function removeTower(pad)
 	end
 	towers[pad] = nil
 	pad.Color = tower.PadColor
-	tower.Body:Destroy()
-	tower.Head:Destroy()
+	for _, part in ipairs(tower.Parts) do
+		part:Destroy()
+	end
 	syncPad(pad, nil)
 end
 
@@ -197,6 +283,8 @@ upgradeRemote.OnServerEvent:Connect(function(player, pad)
 	tower.Stats = Config.getTowerStats(tower.Type, tower.Level)
 	applyLevelVisuals(tower)
 	syncPad(pad, tower)
+
+	Effects.burst(tower.Head.Position, Color3.fromRGB(255, 230, 120), 24, 16, 0.7)
 end)
 
 sellRemote.OnServerEvent:Connect(function(player, pad)
@@ -212,6 +300,7 @@ sellRemote.OnServerEvent:Connect(function(player, pad)
 	end
 
 	setMoney(getMoney() + math.floor(tower.Invested * Config.SellRefund))
+	Effects.burst(tower.Head.Position, Color3.fromRGB(190, 190, 190), 14, 12, 0.6)
 	removeTower(pad)
 end)
 
@@ -241,21 +330,15 @@ local function findTarget(tower)
 	return best
 end
 
--- Выстрел: короткий луч, урон и (для ледяной башни) замедление
+-- Выстрел: луч от дула, вспышки, урон и (для ледяной башни) замедление
 local function shoot(tower, enemy)
-	local from = tower.Head.Position
-	local to = enemy.Part.Position
-	local distance = (to - from).Magnitude
+	local tip = tower.Barrel.Position + tower.AimDir * (tower.BarrelLength / 2)
+	local hit = enemy.Part.Position
+	local color = tower.Stats.Color
 
-	local beam = Instance.new("Part")
-	beam.Anchored = true
-	beam.CanCollide = false
-	beam.Material = Enum.Material.Neon
-	beam.Color = tower.Stats.Color
-	beam.Size = Vector3.new(0.25, 0.25, distance)
-	beam.CFrame = CFrame.lookAt(from, to) * CFrame.new(0, 0, -distance / 2)
-	beam.Parent = effectsFolder
-	Debris:AddItem(beam, 0.08)
+	Effects.beam(tip, hit, color, BEAM_THICKNESS[tower.Type] or 0.25)
+	Effects.burst(tip, color, 4, 10, 0.4)
+	Effects.burst(hit, color, 6, 12, 0.5)
 
 	EnemyService.damage(enemy, tower.Stats.Damage)
 	if tower.Stats.SlowFactor then
@@ -267,9 +350,31 @@ end
 RunService.Heartbeat:Connect(function(dt)
 	for _, tower in pairs(towers) do
 		tower.Cooldown -= dt
-		if tower.Cooldown <= 0 then
-			local target = findTarget(tower)
-			if target then
+		tower.Retarget -= dt
+
+		-- цель пересматриваем 10 раз в секунду (всегда берём самого дальнего врага)
+		if tower.Retarget <= 0 then
+			tower.Retarget = 0.1
+			tower.Target = findTarget(tower)
+		end
+
+		-- цель могла погибнуть или выйти из радиуса между пересмотрами
+		local target = tower.Target
+		if target then
+			local distance = (target.Part.Position - tower.Head.Position).Magnitude
+			if not target.Alive or distance > tower.Stats.Range then
+				target = nil
+				tower.Target = nil
+			end
+		end
+
+		if target then
+			local direction = target.Part.Position - tower.Head.Position
+			if direction.Magnitude > 0.1 then
+				updateBarrel(tower, direction.Unit)
+			end
+
+			if tower.Cooldown <= 0 then
 				shoot(tower, target)
 				tower.Cooldown = tower.Stats.Cooldown
 			end
