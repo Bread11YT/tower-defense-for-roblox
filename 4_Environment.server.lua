@@ -4,8 +4,9 @@
 -- Строит всё оформление карты кодом при старте игры:
 -- освещение, траву, дорогу, портал врагов, кристалл-базу, площадки и декор.
 -- Результат виден только после нажатия Play.
+-- (ЗАМЕНИТЕ старый код целиком)
+-- Киберпанк-версия. Освещение теперь в скрипте CyberLighting, здесь его нет.
 
-local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
 
 local waypointsFolder = workspace:WaitForChild("Waypoints")
@@ -28,51 +29,6 @@ local BLOCK = Enum.PartType.Block
 local BALL = Enum.PartType.Ball
 local CYLINDER = Enum.PartType.Cylinder
 local UPRIGHT = CFrame.Angles(0, 0, math.rad(90)) -- ставит цилиндр вертикально
-
-----------------------------------------------------------------------
--- Освещение и атмосфера
-----------------------------------------------------------------------
-
-local function getOrCreate(className)
-	local object = Lighting:FindFirstChildOfClass(className)
-	if not object then
-		object = Instance.new(className)
-		object.Parent = Lighting
-	end
-	return object
-end
-
-Lighting.ClockTime = 15.5
-Lighting.Brightness = 2.5
-Lighting.GlobalShadows = true
-Lighting.Ambient = Color3.fromRGB(70, 75, 90)
-Lighting.OutdoorAmbient = Color3.fromRGB(105, 115, 135)
-Lighting.ColorShift_Top = Color3.fromRGB(255, 235, 200)
-Lighting.EnvironmentDiffuseScale = 0.6
-Lighting.EnvironmentSpecularScale = 0.4
-Lighting.ExposureCompensation = 0.2
-
-local atmosphere = getOrCreate("Atmosphere")
-atmosphere.Density = 0.3
-atmosphere.Offset = 0.25
-atmosphere.Color = Color3.fromRGB(199, 210, 230)
-atmosphere.Decay = Color3.fromRGB(106, 112, 125)
-atmosphere.Glare = 0.2
-atmosphere.Haze = 1
-
-local bloom = getOrCreate("BloomEffect")
-bloom.Intensity = 0.5
-bloom.Size = 24
-bloom.Threshold = 0.95
-
-local colorCorrection = getOrCreate("ColorCorrectionEffect")
-colorCorrection.Saturation = 0.12
-colorCorrection.Contrast = 0.08
-colorCorrection.TintColor = Color3.fromRGB(255, 248, 240)
-
-local sunRays = getOrCreate("SunRaysEffect")
-sunRays.Intensity = 0.12
-sunRays.Spread = 0.8
 
 ----------------------------------------------------------------------
 -- Читаем путь и площадки
@@ -143,14 +99,14 @@ maxX += MARGIN
 minZ -= MARGIN
 maxZ += MARGIN
 
-local GRASS_COLOR = Color3.fromRGB(86, 150, 74)
+local GRASS_COLOR = Color3.fromRGB(18, 14, 34)
 local baseplate = workspace:FindFirstChild("Baseplate")
 local groundY
 
 if baseplate and baseplate:IsA("BasePart") then
 	-- перекрашиваем стандартный Baseplate в траву
 	groundY = baseplate.Position.Y + baseplate.Size.Y / 2
-	baseplate.Material = Enum.Material.Grass
+	baseplate.Material = Enum.Material.Concrete
 	baseplate.Color = GRASS_COLOR
 	for _, child in ipairs(baseplate:GetChildren()) do
 		if child:IsA("Texture") or child:IsA("Decal") then
@@ -176,7 +132,7 @@ else
 		Vector3.new(maxX - minX, 4, maxZ - minZ),
 		CFrame.new((minX + maxX) / 2, groundY - 2, (minZ + maxZ) / 2),
 		GRASS_COLOR,
-		Enum.Material.Grass
+		Enum.Material.Concrete
 	)
 	ground.Name = "Ground"
 end
@@ -189,8 +145,8 @@ local roadFolder = Instance.new("Folder")
 roadFolder.Name = "Road"
 roadFolder.Parent = workspace
 
-local ROAD_COLOR = Color3.fromRGB(165, 142, 110)
-local BORDER_COLOR = Color3.fromRGB(92, 78, 64)
+local ROAD_COLOR = Color3.fromRGB(28, 26, 48)
+local BORDER_COLOR = Color3.fromRGB(255, 0, 170)
 
 local function thicknessAt(topY)
 	return math.max(topY - groundY, 0.4)
@@ -214,7 +170,7 @@ for i = 1, #points - 1 do
 			Vector3.new(ROAD_WIDTH + BORDER * 2, thickness - 0.15, length),
 			cframe * CFrame.new(0, -0.075, 0),
 			BORDER_COLOR,
-			Enum.Material.Slate
+			Enum.Material.Neon
 		)
 		newPart(
 			roadFolder,
@@ -222,7 +178,7 @@ for i = 1, #points - 1 do
 			Vector3.new(ROAD_WIDTH, thickness, length),
 			cframe,
 			ROAD_COLOR,
-			Enum.Material.Cobblestone
+			Enum.Material.Asphalt
 		)
 	end
 end
@@ -238,7 +194,7 @@ for _, point in ipairs(points) do
 		Vector3.new(thickness - 0.15, ROAD_WIDTH + BORDER * 2, ROAD_WIDTH + BORDER * 2),
 		CFrame.new(center + Vector3.new(0, -0.075, 0)) * UPRIGHT,
 		BORDER_COLOR,
-		Enum.Material.Slate
+		Enum.Material.Neon
 	)
 	newPart(
 		roadFolder,
@@ -246,7 +202,7 @@ for _, point in ipairs(points) do
 		Vector3.new(thickness + 0.02, ROAD_WIDTH, ROAD_WIDTH),
 		CFrame.new(center + Vector3.new(0, 0.01, 0)) * UPRIGHT,
 		ROAD_COLOR,
-		Enum.Material.Cobblestone
+		Enum.Material.Asphalt
 	)
 end
 
@@ -310,8 +266,8 @@ do
 		CYLINDER,
 		Vector3.new(1.2, 8, 8),
 		CFrame.new(finish + Vector3.new(0, 0.6, 0)) * UPRIGHT,
-		Color3.fromRGB(100, 104, 115),
-		Enum.Material.Slate
+		Color3.fromRGB(20, 18, 40),
+		Enum.Material.Metal
 	)
 	pedestal.Name = "Pedestal"
 
@@ -359,8 +315,8 @@ end
 ----------------------------------------------------------------------
 
 for _, pad in ipairs(pads) do
-	pad.Material = Enum.Material.Slate
-	pad.Color = Color3.fromRGB(110, 120, 140)
+	pad.Material = Enum.Material.Neon
+	pad.Color = Color3.fromRGB(0, 140, 160)
 
 	-- светящаяся обводка
 	local outline = Instance.new("SelectionBox")
@@ -381,10 +337,10 @@ for _, pad in ipairs(pads) do
 	local plus = Instance.new("TextLabel")
 	plus.Size = UDim2.fromScale(1, 1)
 	plus.BackgroundTransparency = 1
-	plus.Font = Enum.Font.GothamBlack
+	plus.Font = Enum.Font.SciFi
 	plus.TextSize = 36
 	plus.Text = "+"
-	plus.TextColor3 = Color3.new(1, 1, 1)
+	plus.TextColor3 = Color3.fromRGB(0, 255, 240)
 	plus.TextStrokeTransparency = 0.3
 	plus.Parent = gui
 
@@ -448,82 +404,91 @@ if maxX > minX and maxZ > minZ then
 		return nil
 	end
 
+	local NEON = {
+		Color3.fromRGB(0, 255, 240),
+		Color3.fromRGB(255, 0, 170),
+		Color3.fromRGB(255, 235, 0),
+		Color3.fromRGB(160, 70, 255),
+	}
+	local DARK = Color3.fromRGB(20, 18, 40)
+
+	-- вместо деревьев: неоновые мачты-пилоны
 	local function makeTree(x, z)
-		local scale = rng:NextNumber(0.8, 1.5)
-		local trunkHeight = 5 * scale
+		local scale = rng:NextNumber(0.8, 1.6)
+		local height = 9 * scale
+		local color = NEON[rng:NextInteger(1, #NEON)]
 
 		local model = Instance.new("Model")
-		model.Name = "Tree"
+		model.Name = "Pylon"
 		model.Parent = decor
 
 		newPart(
 			model,
 			CYLINDER,
-			Vector3.new(trunkHeight, 1.1 * scale, 1.1 * scale),
-			CFrame.new(x, groundY + trunkHeight / 2, z) * UPRIGHT,
-			Color3.fromRGB(105, 72, 45),
-			Enum.Material.Wood
+			Vector3.new(height, 1.0 * scale, 1.0 * scale),
+			CFrame.new(x, groundY + height / 2, z) * UPRIGHT,
+			DARK,
+			Enum.Material.Metal
 		)
-
-		local green = Color3.fromRGB(rng:NextInteger(45, 70), rng:NextInteger(120, 150), rng:NextInteger(45, 70))
-		local layers = {
-			{ size = 7, height = 1.5 },
-			{ size = 5.5, height = 3.3 },
-			{ size = 3.8, height = 5 },
-		}
-		for _, layer in ipairs(layers) do
-			local size = layer.size * scale
+		for i = 1, 3 do
 			newPart(
 				model,
-				BALL,
-				Vector3.new(size, size, size),
-				CFrame.new(x, groundY + trunkHeight + layer.height * scale * 0.7, z),
-				green,
-				Enum.Material.SmoothPlastic
+				CYLINDER,
+				Vector3.new(0.25, 1.4 * scale, 1.4 * scale),
+				CFrame.new(x, groundY + height * (0.3 + 0.2 * i), z) * UPRIGHT,
+				color,
+				Enum.Material.Neon
 			)
 		end
+		newPart(
+			model,
+			BALL,
+			Vector3.new(1.2 * scale, 1.2 * scale, 1.2 * scale),
+			CFrame.new(x, groundY + height + 0.4 * scale, z),
+			color,
+			Enum.Material.Neon
+		)
 	end
 
+	-- камни: тёмные угловатые глыбы
 	local function makeRock(x, z)
 		local size = rng:NextNumber(2, 5)
-		local gray = rng:NextInteger(95, 135)
 		newPart(
 			decor,
-			BALL,
+			BLOCK,
 			Vector3.new(size, size * 0.7, size * 0.9),
-			CFrame.new(x, groundY + size * 0.2, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0),
-			Color3.fromRGB(gray, gray, gray + 8),
+			CFrame.new(x, groundY + size * 0.3, z)
+				* CFrame.Angles(rng:NextNumber(0, 0.4), rng:NextNumber(0, 6.28), rng:NextNumber(0, 0.4)),
+			Color3.fromRGB(28, 24, 52),
 			Enum.Material.Slate
 		)
 	end
 
+	-- кусты: тёмные контейнеры с неоновой полосой сверху
 	local function makeBush(x, z)
-		local width = rng:NextNumber(3, 4.5)
+		local width = rng:NextNumber(2.5, 4)
 		local height = width * 0.6
+		local base = CFrame.new(x, groundY + height / 2, z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0)
+		newPart(decor, BLOCK, Vector3.new(width, height, width), base, DARK, Enum.Material.Metal)
 		newPart(
 			decor,
-			BALL,
-			Vector3.new(width, height, width),
-			CFrame.new(x, groundY + height * 0.35, z),
-			Color3.fromRGB(rng:NextInteger(50, 80), rng:NextInteger(130, 165), rng:NextInteger(50, 75)),
-			Enum.Material.SmoothPlastic
+			BLOCK,
+			Vector3.new(width + 0.1, 0.2, width + 0.1),
+			base * CFrame.new(0, height / 2 - 0.1, 0),
+			NEON[rng:NextInteger(1, #NEON)],
+			Enum.Material.Neon
 		)
 	end
 
-	local flowerColors = {
-		Color3.fromRGB(235, 90, 100),
-		Color3.fromRGB(250, 220, 80),
-		Color3.fromRGB(245, 245, 245),
-		Color3.fromRGB(240, 150, 200),
-	}
+	-- цветы: мелкие неоновые кристаллики
 	local function makeFlower(x, z)
 		newPart(
 			decor,
-			BALL,
-			Vector3.new(0.7, 0.7, 0.7),
-			CFrame.new(x, groundY + 0.4, z),
-			flowerColors[rng:NextInteger(1, #flowerColors)],
-			Enum.Material.SmoothPlastic
+			BLOCK,
+			Vector3.new(0.5, 0.5, 0.5),
+			CFrame.new(x, groundY + 0.3, z) * CFrame.Angles(0.6, rng:NextNumber(0, 6.28), 0.6),
+			NEON[rng:NextInteger(1, #NEON)],
+			Enum.Material.Neon
 		)
 	end
 
