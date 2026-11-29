@@ -1,0 +1,92 @@
+-- LocalScript (именно LocalScript!)
+-- Куда положить: StarterPlayer -> StarterPlayerScripts
+-- Название скрипта: HUD
+-- Интерфейс создаётся целиком из кода, вручную ничего рисовать не нужно.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Config"))
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "HUD"
+gui.ResetOnSpawn = false
+gui.Parent = playerGui
+
+-- Панель со статистикой (левый верхний угол)
+local panel = Instance.new("Frame")
+panel.Size = UDim2.fromOffset(230, 120)
+panel.Position = UDim2.fromOffset(16, 16)
+panel.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+panel.BackgroundTransparency = 0.2
+panel.BorderSizePixel = 0
+panel.Parent = gui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = panel
+
+local padding = Instance.new("UIPadding")
+padding.PaddingLeft = UDim.new(0, 14)
+padding.PaddingTop = UDim.new(0, 10)
+padding.Parent = panel
+
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0, 4)
+layout.Parent = panel
+
+local function makeLabel(color)
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, 0, 0, 30)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 22
+	label.TextColor3 = color
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.Parent = panel
+	return label
+end
+
+local livesLabel = makeLabel(Color3.fromRGB(255, 100, 100))
+local moneyLabel = makeLabel(Color3.fromRGB(255, 220, 80))
+local waveLabel = makeLabel(Color3.fromRGB(230, 230, 230))
+
+-- Большая надпись по центру (победа / поражение)
+local banner = Instance.new("TextLabel")
+banner.Size = UDim2.fromOffset(600, 100)
+banner.AnchorPoint = Vector2.new(0.5, 0.5)
+banner.Position = UDim2.fromScale(0.5, 0.4)
+banner.BackgroundTransparency = 1
+banner.Font = Enum.Font.GothamBlack
+banner.TextSize = 64
+banner.TextStrokeTransparency = 0.3
+banner.Visible = false
+banner.Parent = gui
+
+-- Обновление текста из атрибутов Workspace
+local function refresh()
+	livesLabel.Text = "Жизни: " .. (workspace:GetAttribute("Lives") or 0)
+	moneyLabel.Text = "Деньги: $" .. (workspace:GetAttribute("Money") or 0)
+	waveLabel.Text = string.format("Волна: %d / %d", workspace:GetAttribute("Wave") or 0, #Config.Waves)
+
+	local state = workspace:GetAttribute("GameState")
+	if state == "Victory" then
+		banner.Text = "ПОБЕДА!"
+		banner.TextColor3 = Color3.fromRGB(100, 255, 120)
+		banner.Visible = true
+	elseif state == "Defeat" then
+		banner.Text = "ПОРАЖЕНИЕ"
+		banner.TextColor3 = Color3.fromRGB(255, 80, 80)
+		banner.Visible = true
+	else
+		banner.Visible = false
+	end
+end
+
+for _, name in ipairs({ "Lives", "Money", "Wave", "GameState" }) do
+	workspace:GetAttributeChangedSignal(name):Connect(refresh)
+end
+
+refresh()
