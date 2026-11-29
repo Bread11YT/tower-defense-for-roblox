@@ -1,7 +1,7 @@
 -- LocalScript (именно LocalScript!)
 -- Куда положить: StarterPlayer -> StarterPlayerScripts
 -- Название скрипта: HUD
--- Интерфейс создаётся целиком из кода, вручную ничего рисовать не нужно.
+-- (ЗАМЕНИТЕ старый код целиком)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -55,9 +55,9 @@ local waveLabel = makeLabel(Color3.fromRGB(230, 230, 230))
 
 -- Большая надпись по центру (победа / поражение)
 local banner = Instance.new("TextLabel")
-banner.Size = UDim2.fromOffset(600, 100)
+banner.Size = UDim2.fromOffset(600, 90)
 banner.AnchorPoint = Vector2.new(0.5, 0.5)
-banner.Position = UDim2.fromScale(0.5, 0.4)
+banner.Position = UDim2.fromScale(0.5, 0.35)
 banner.BackgroundTransparency = 1
 banner.Font = Enum.Font.GothamBlack
 banner.TextSize = 64
@@ -65,7 +65,21 @@ banner.TextStrokeTransparency = 0.3
 banner.Visible = false
 banner.Parent = gui
 
--- Обновление текста из атрибутов Workspace
+-- Подпись под ней: обратный отсчёт до новой игры
+local subBanner = Instance.new("TextLabel")
+subBanner.Size = UDim2.fromOffset(600, 40)
+subBanner.AnchorPoint = Vector2.new(0.5, 0.5)
+subBanner.Position = UDim2.fromScale(0.5, 0.35)
+subBanner.BackgroundTransparency = 1
+subBanner.Font = Enum.Font.GothamBold
+subBanner.TextSize = 28
+subBanner.TextColor3 = Color3.new(1, 1, 1)
+subBanner.TextStrokeTransparency = 0.3
+subBanner.Visible = false
+subBanner.Parent = gui
+subBanner.Position = UDim2.new(0.5, 0, 0.35, 70)
+
+-- Обновление интерфейса из атрибутов Workspace
 local function refresh()
 	livesLabel.Text = "Жизни: " .. (workspace:GetAttribute("Lives") or 0)
 	moneyLabel.Text = "Деньги: $" .. (workspace:GetAttribute("Money") or 0)
@@ -83,9 +97,17 @@ local function refresh()
 	else
 		banner.Visible = false
 	end
+
+	local restartIn = workspace:GetAttribute("RestartIn")
+	if state and restartIn then
+		subBanner.Text = "Новая игра через " .. restartIn
+		subBanner.Visible = true
+	else
+		subBanner.Visible = false
+	end
 end
 
-for _, name in ipairs({ "Lives", "Money", "Wave", "GameState" }) do
+for _, name in ipairs({ "Lives", "Money", "Wave", "GameState", "RestartIn" }) do
 	workspace:GetAttributeChangedSignal(name):Connect(refresh)
 end
 

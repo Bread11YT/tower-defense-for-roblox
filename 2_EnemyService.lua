@@ -10,6 +10,8 @@ local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local EnemyService = {}
 EnemyService.Enemies = {} -- список живых врагов (используют башни)
 
+local SLOW_COLOR = Color3.fromRGB(150, 220, 255)
+
 -- События для игрового цикла
 local reachedEndEvent = Instance.new("BindableEvent")
 local killedEvent = Instance.new("BindableEvent")
@@ -91,10 +93,32 @@ function EnemyService.damage(enemy, amount)
 	end
 end
 
--- Создать врага заданного типа
-function EnemyService.spawn(typeName)
+-- Замедлить врага: factor - множитель скорости (0.5 = вдвое медленнее)
+function EnemyService.slow(enemy, factor, duration)
+	if not enemy.Alive then
+		return
+	end
+	local now = os.clock()
+	-- более сильное замедление перекрывает слабое, а время только продлевается
+	if now >= enemy.SlowUntil or factor <= enemy.SlowFactor then
+		enemy.SlowFactor = factor
+	end
+	enemy.SlowUntil = math.max(enemy.SlowUntil, now + duration)
+end
+
+-- Убрать всех врагов (для перезапуска игры)
+function EnemyService.clearAll()
+	for i = #EnemyService.Enemies, 1, -1 do
+		destroyEnemy(EnemyService.Enemies[i])
+	end
+end
+
+-- Создать врага заданного типа. healthMultiplier - множитель здоровья (по умолчанию 1)
+function EnemyService.spawn(typeName, healthMultiplier)
 	local stats = Config.Enemies[typeName]
 	assert(stats, "Неизвестный тип врага: " .. tostring(typeName))
+
+	local health = math.floor(stats.Health * (healthMultiplier or 1))
 
 	local part, fill = createBody(stats)
 	part.Position = positionAt(waypoints[1], stats.Size)
@@ -104,10 +128,12 @@ function EnemyService.spawn(typeName)
 		Part = part,
 		Fill = fill,
 		Stats = stats,
-		Health = stats.Health,
-		MaxHealth = stats.Health,
+		Health = health,
+		MaxHealth = health,
 		Target = 2, -- индекс вейпоинта, к которому идём
 		Progress = 0, -- сколько всего пройдено (башни целятся в самого дальнего)
+		SlowUntil = 0,
+		SlowFactor = 1,
 		Alive = true,
 	}
 	table.insert(EnemyService.Enemies, enemy)
@@ -117,13 +143,24 @@ end
 
 -- Один общий цикл движения для всех врагов
 RunService.Heartbeat:Connect(function(dt)
+	local now = os.clock()
+
 	for i = #EnemyService.Enemies, 1, -1 do
 		local enemy = EnemyService.Enemies[i]
 		local part = enemy.Part
+
+		-- замедление: меняем скорость и подкрашиваем врага голубым
+		local slowed = now < enemy.SlowUntil
+		local speed = enemy.Stats.Speed * (slowed and enemy.SlowFactor or 1)
+		local color = slowed and SLOW_COLOR or enemy.Stats.Color
+		if part.Color ~= color then
+			part.Color = color
+		end
+
 		local targetPos = positionAt(waypoints[enemy.Target], enemy.Stats.Size)
 		local offset = targetPos - part.Position
 		local distance = offset.Magnitude
-		local step = enemy.Stats.Speed * dt
+		local step = speed * dt
 
 		if step >= distance then
 			-- дошли до вейпоинта
